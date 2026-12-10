@@ -1,0 +1,22 @@
+[package]
+name = "bmk-core"
+description = "BIP 362 output public key exposure classification: levels, evidence extraction and chain facts. No I/O, no network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+bitcoin = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+num-bigint = { workspace = true }
+num-traits = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
+
+  bmk-facts light  --electrum HOST:PORT --network N INPUTS --out PATH
+                   [--gap-limit N] [--no-neighbours] [--wait-tip HASH] [--allow-remote]
+      An Electrum server (electrs, Fulcrum). Partial history: outputs without evidence come out
+      UNDETERMINED. Every listed transaction is checked by a Merkle proof against its block header.
+  bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N INPUTS --out PATH
+                   [--gap-limit N] [--allow-remote]
+      Bitcoin Core with -rest=1 (30 or later): a local index of every block of the best chain,
+      complete history, reorganisations dropped. The node is never asked about a script.
+  bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
+  bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --out PATH
+                   [--gap-limit N] [--allow-remote]
+      Bitcoin Core's UTXO set (scantxoutset, with the node's cookie file): the unspent outputs at
+      the node's tip, fast, without history. Partial: hash-committed outputs come out UNDETERMINED.
+      The cookie is read only for the request header, never shown.
+  bmk-facts tables --tables DIR --facts PATH --out PATH
+      Adds the records of a chain-wide index (tables of btc-exposure-index, checked against their
+      SHA256SUMS first) to facts read at the tables' height.
+  bmk-facts electrum-tip --electrum HOST:PORT [--wait-hash HASH] [--timeout SECS] [--allow-remote]
+
+INPUTS (repeatable): --descriptor D, --descriptor-file F, --xpub K, --addresses F.
+
+Only the address given is contacted, and only on this machine unless --allow-remote is given: a
+remote server sees every script asked, and the facts and the report then say so.
+Exit codes: 0 written, 2 usage, 3 input refused, 4 source failed or disagreed, 5 not written.

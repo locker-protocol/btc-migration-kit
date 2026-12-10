@@ -1,0 +1,26 @@
+[package]
+name = "poc-k1"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "POC-K1: the exposure scan with a node, on regtest. Light mode fed by a local Electrum server, full mode by a local index read from Bitcoin Core's REST interface."
+
+# A workspace of its own: the prototype is not a member of the kit's workspace,
+# and nothing it needs enters the kit's Cargo.lock.
+[workspace]
+
+[[bin]]
+name = "k1"
+path = "src/main.rs"
+
+[dependencies]
+bmk-core = { path = "../../crates/bmk-core" }
+bmk-inputs = { path = "../../crates/bmk-inputs" }
+bitcoin = { version = "0.32.11", default-features = false, features = ["std", "secp-recovery", "base64"] }
+miniscript = { version = "13.2.0", default-features = false, features = ["std"] }
+serde_json = "1.0"
+
+[profile.release]
+debug = false

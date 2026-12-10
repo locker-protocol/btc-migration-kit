@@ -1,0 +1,7 @@
+# Synthetic regtest example (README.md, section Example). Not chain data.
+bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080  # p2wpkh, key published by a P2PKH spend
+bcrt1qq6hag67dl53wl99vzg42z8eyzfz2xlkvwk6f7m  # p2wpkh, nothing found
+mrzKXEpXfEDHk7vFS3LBXVXoa4YXFcCkje  # p2pkh, spent from twice
+bcrt1pjvtc2mkj9vmfneuj7w9dsqle70a040ms5tyfswhhz4vjyskznj5q9yg9s8  # p2tr
+bcrt1zq5suu7wxgt4ryxhqg9cnfk025awvmuuvnel09m9n6knaye7zwy0sgdgrqs  # p2mr, before BIP 360 activation
+bcrt1q6g289z4vxlr4lxe5gg6gcd2szdtfyv6f5ecprja6n58cehmr8c7s9dk4dx  # p2wsh, script revealed by a P2SH-P2WSH spend

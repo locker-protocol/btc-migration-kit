@@ -1,0 +1,26 @@
+[package]
+name = "poc-k5"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "POC-K5: a BIP 360 (P2MR) output built from a script tree and spent through one leaf, on a regtest node that validates P2MR, with the construction checked against the BIP 360 vectors."
+
+# A workspace of its own: the prototype is not a member of the kit's workspace,
+# and nothing it needs enters the kit's Cargo.lock.
+[workspace]
+
+[[bin]]
+name = "k5"
+path = "src/main.rs"
+
+[dependencies]
+bmk-core = { path = "../../crates/bmk-core" }
+bitcoin = { version = "0.32.11", default-features = false, features = ["std", "secp-recovery", "base64"] }
+# unbounded_depth: the spending vectors nest a depth-128 tree 129 arrays deep.
+serde = "1.0"
+serde_json = { version = "1.0", features = ["unbounded_depth"] }
+
+[profile.release]
+debug = false

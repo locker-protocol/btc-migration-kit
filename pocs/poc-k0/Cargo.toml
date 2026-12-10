@@ -1,0 +1,28 @@
+[package]
+name = "poc-k0"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "POC-K0: the exposure scan without a node. Light mode fed by public Esplora servers, and a compact filter checked locally."
+
+# A workspace of its own: the prototype is not a member of the kit's workspace,
+# and its network dependencies never enter the kit's Cargo.lock.
+[workspace]
+
+[[bin]]
+name = "k0"
+path = "src/main.rs"
+
+[dependencies]
+bmk-core = { path = "../../crates/bmk-core" }
+bmk-inputs = { path = "../../crates/bmk-inputs" }
+bmk-scan = { path = "../../crates/bmk-scan" }
+bitcoin = { version = "0.32.11", default-features = false, features = ["std", "secp-recovery", "base64"] }
+serde_json = "1.0"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+[profile.release]
+debug = false

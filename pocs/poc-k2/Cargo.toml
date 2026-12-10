@@ -1,0 +1,37 @@
+[package]
+name = "poc-k2"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "POC-K2: a migration signed offline, on regtest. Plan from an exposure report, unsigned PSBT v0, animated UR QR both ways, external signers, finalisation, checks before and after broadcast."
+
+# A workspace of its own: the prototype is not a member of the kit's workspace,
+# and nothing it needs enters the kit's Cargo.lock.
+[workspace]
+
+[[bin]]
+name = "k2"
+path = "src/main.rs"
+
+# Test keys for regtest only (a BIP 39 phrase per run, its descriptors). Kept out
+# of `k2`, which never sees a private key; in the lots it belongs to a separate
+# crate that no release ships.
+[[bin]]
+name = "k2-testkeys"
+path = "src/bin/k2-testkeys.rs"
+
+[dependencies]
+bmk-inputs = { path = "../../crates/bmk-inputs" }
+bitcoin = { version = "0.32.11", default-features = false, features = ["std", "secp-recovery", "base64"] }
+miniscript = { version = "13.2.0", default-features = false, features = ["std"] }
+serde_json = "1.0"
+ur = "0.5.2"
+qrcode = { version = "0.15.0", default-features = false }
+png = "0.18.1"
+rqrr = { version = "0.11.0", default-features = false }
+bip39 = { version = "3.0.0", default-features = false, features = ["std"] }
+
+[profile.release]
+debug = false

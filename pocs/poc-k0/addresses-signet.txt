@@ -1,0 +1,8 @@
+# POC-K0 test addresses: public signet addresses, chosen on 2026-12-08 by `k0 pick` from the outputs
+# of blocks 333800 to 334299, then checked on mempool.space (signet) that day. The tag after the
+# address is what the smoke test looks for.
+tb1qyajef5ngjjgwgpngxs23l693e6vnylq297v9zu # spent-p2wpkh : spent from in the range (tx c32f34bb..., block 334134), funded again later
+tb1qyuhnwa03vtwyrtq3uy4uak0wf4qnk3wqyv5sdp9r3wuwg9vgmwnscrm4sv # spent-p2wsh : its witness script is revealed by its spends
+tb1qq4wt397ac9a297c8xsw3ggrhvdlq0sl24sw8yz # never-spent-p2wpkh : funded in block 334299, never spent, key published nowhere in the range
+tb1q6309q7h0awpg7svgtj2muh2u5p7xp0rtmw2ydc # derived-only : never spent itself, but its key is published by another script in the range
+tb1pqy6naf3n6ftpcp3h2fng8pn3cv73eg4wshnlzvfpqaq9zlr6zsks8ccn5f # taproot : its output key is in its scriptPubKey

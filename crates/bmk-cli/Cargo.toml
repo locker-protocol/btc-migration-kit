@@ -1,0 +1,24 @@
+[package]
+name = "bmk-cli"
+description = "Command line for the exposure scanner. Reads local files only; opens no network connection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bmk"
+path = "src/main.rs"
+
+[dependencies]
+bmk-core = { workspace = true }
+bmk-inputs = { workspace = true }
+bmk-scan = { workspace = true }
+bitcoin = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+
+[lints]
+workspace = true

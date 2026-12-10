@@ -1,0 +1,93 @@
+# Threat model (first draft)
+
+Version covered: 0.1.0-dev, the offline core of the exposure scanner. This draft will be revised
+with every version, and first when live data sources arrive.
+
+## What the tool does
+
+It reads public wallet data (output descriptors, extended public keys, address lists, Bitcoin Core
+`listdescriptors` exports), a JSON file of chain facts, and optional declarations of off-chain
+disclosure. It classifies each unspent output under BIP 362 and writes a JSON report. It holds no
+key, signs nothing, opens no network connection and runs no other program.
+
+## Assets
+
+1. **The correctness of each level.** The worst failure is a level that understates exposure, for
+   example `EXPOSED_ON_SPEND` for an output whose key is on the chain: it would tell a holder that
+   nothing is urgent when it is.
+2. **The confidentiality of the user's wallet data.** Descriptors and extended public keys link
+   every address of a wallet; address lists and reports link addresses and amounts.
+3. **The integrity and reproducibility of the report.** A reviewer must be able to recompute the
+   same report, byte for byte, from the same inputs and facts.
+4. **The reader's understanding.** Wording must not suggest more than the chain shows.
+
+## Adversaries and failure sources
+
+| Threat | Effect | What this version does | What remains |
+| --- | --- | --- | --- |
+| Wrong or partial chain facts (a source hides a spend, a published key or a revealed script) | Levels lower than the truth | Fail-closed rule: without `history: complete`, hash-committed outputs with no positive evidence are `UNDETERMINED`. `complete` also asserts that every confirmed spend of the scanned P2PKH, P2WPKH, P2SH and P2WSH scripts is counted, and the spends of listed transactions are counted whether or not they published a key. Every raw transaction's id is recomputed; heights above the tip, entries listed twice, malformed entries, and listed transactions that contradict the unspent outputs, each other or the per-script counts refuse the whole file, with the location. The report carries the facts file's SHA-256 and tip. | The tool cannot verify offline that transactions are confirmed, in the best chain, or that a `complete` claim is true. A Merkle proof shows a transaction exists, never that another does not. Since M1b, `bmk-facts` writes facts from the user's own node (full mode) and adds the records of a chain-wide index (tables); cross-checking two sources is a later lot. |
+| Hostile input files (descriptors, address lists, facts, signed messages) | Crash, memory exhaustion, endless run, wrong parse | Strict parsers: unknown or repeated JSON members refused, nesting limited by `serde_json`, file sizes capped (facts 256 MiB, lists 64 MiB, messages 1 MiB), transactions decoded by rust-bitcoin with its allocation limits. The gap limit is capped at 100,000; derivation stops at the last unhardened index with a warning; only scripts holding unspent outputs are kept in memory. Randomized tests run the script decoder and classifier on tens of thousands of generated scripts. | A facts file that marks ever further scripts as used makes a ranged descriptor derive that far, up to the last unhardened index: a long run, not a wrong level. Coverage-guided fuzzing: the targets of the facts parser, the input parsers and the classifier exist in `fuzz/` (M1b); long runs are a later lot. |
+| A secret pasted by mistake (private key material, a recovery phrase) | Secret written to a terminal, a log or a report | Extended private keys and WIF keys are detected before parsing and refused, anywhere in an input; so is what looks like a recovery phrase (12 or more words of 3 to 8 letters in a row) where a descriptor, an extended key, an address or a signature is expected. Error messages are fixed texts with at most a position; no parser's own message is shown, since it may quote the input; facts errors name a location, never a value. A command line that cannot be read is shown back only when no argument looks like a secret; a path that does is not shown. | Detection is by form: a phrase of fewer than 12 words, or in a script other than ASCII letters, is not named as a secret, but it is not repeated either. Comment lines and the text of a signed message are prose and are not checked for a phrase. |
+| Supply chain (a dependency or a binary is altered) | Anything | `Cargo.lock` pins 44 packages, all listed in it; a test fails if a networking crate enters it, another if a source file uses a socket API or runs another program, or if a library crate performs I/O. No build script of ours. | `cargo-deny` and `cargo-vet`, reproducible builds, signed releases by several maintainers (later milestones). |
+| Network observer | Linking the user's addresses | No network access at all. | When live sources arrive: local sources first, explicit warning for any remote source. |
+| Misreading the report | False assurance | `EXPOSED_ON_SPEND` is described as "no exposure found on chain"; a fixed notice says what levels do not cover; no score; `NOT_EXPOSED` is never assigned; attributes never change a level. Tests check that the tool's prose carries no word of assurance. | `bmk report-pdf` (M1c) renders the report as a PDF after checking its digest, with the same levels and notice; user documentation is a later lot. |
+| Consensus changes (soft fork, BIP 360 activation, post-quantum leaf versions) | Levels that no longer match the rules in force | The rules implemented are stated (BIP 362 0.8.1, BIP 360 0.12.1); the P2MR pre-activation flag is reported; reports carry the tool and standard versions. | Re-release when the rules change; BIP 362 itself notes that an older implementation can report `EXPOSED_AT_REST` where newer rules give another level. |
+
+## What the tool trusts
+
+* The facts file: that its transactions are confirmed in the best chain up to the stated tip, that
+  its unspent outputs are unspent there, and that `history: complete` is true.
+* Its libraries: `bitcoin` (rust-bitcoin) and the libsecp256k1 C library it wraps, `miniscript`,
+  `serde_json`, `clap`.
+* The operating system, the file system and the Rust toolchain that built it.
+
+## What the tool never does
+
+* Receive, derive, store or print a private key, an extended private key or a recovery phrase.
+* Sign anything.
+* Open a network connection from the scanner (`bmk`), send telemetry, or run another program.
+  `bmk-facts` connects to the one server the user names (see below).
+* Use unconfirmed transactions, stale blocks or the mempool for a level.
+* Write any file other than the paths the user gives (`--out`; `bmk-facts` also keeps its index in
+  `--index-dir`).
+
+## What a report cannot say
+
+BIP 362 levels describe the chain only. A key disclosed in an unconfirmed or replaced transaction,
+on a fork, in another protocol, or through an extended public key given to a third party is not
+visible on chain. The user can declare the last case (`--disclosed-xpub`) and published signed
+messages (`--signed-message`); the report then adds an attribute labelled as not derived from the
+chain, without changing the level.
+
+## Data at rest
+
+The report contains addresses, amounts and key fingerprints. It is the user's file: the tool does
+not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 1`, `address list
+1`); file paths are not recorded, so that a report can be shared without them.
+
+## Sources of facts (`bmk-facts`)
+
+* **Privacy.** An Electrum server learns every script it is asked about, neighbour scripts included,
+  and can link them into one wallet. `bmk-facts` connects only to the address given, and only to a
+  loopback address unless `--allow-remote` is given; the facts then record that a remote server
+  saw the scripts, and the report warns. Full mode asks the node about no script: it reads whole
+  blocks. The utxo-set mode asks the node about every wallet script (`scantxoutset`).
+* **Integrity.** A light-mode server could invent or hide history. Every transaction it lists is
+  checked against the header of its block by a Merkle proof, a 64-byte transaction (which a proof
+  cannot tell from an inner node) is refused, and the server's genesis block must be the network's.
+  Hidden history cannot be detected by a script-indexed source: that is why its facts are partial
+  and give `UNDETERMINED`, never `EXPOSED_ON_SPEND`. Headers are not checked against proof of work;
+  a user who needs that runs the full mode against their own node.
+* **Tables of a chain-wide index.** Each table is checked against the `SHA256SUMS` of its directory
+  before any lookup; a record is evidence of exposure, the absence of a record is no evidence.
+* **Node credentials.** The utxo-set mode reads the node's RPC cookie from the file named on the
+  command line, keeps it in memory for the `Authorization` header only, and never writes it to an
+  error, a log or the facts (a test feeds a refused cookie and checks the error). It sends every
+  wallet script to the node, as the light mode does to its server; the facts record it.
+* **Bounds.** A reply longer than 64 MiB (Electrum line, REST or RPC answer) is refused.
+
+## Open items
+
+* Fuzzing runs (the targets exist in `fuzz/`; the stable pass runs the same entry points as
+  properties); reproducible, signed builds (POC-K4; lot M1d).
+* A policy for reporting vulnerabilities.

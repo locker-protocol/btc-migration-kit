@@ -1,0 +1,25 @@
+[package]
+name = "poc-k4"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "POC-K4: a reproducible and signed release of the kit's command line. Signs and verifies the release's SHA256SUMS with minisign test keys."
+
+# A workspace of its own: the prototype is not a member of the kit's workspace,
+# and nothing it needs enters the kit's Cargo.lock.
+[workspace]
+
+# Test keys only. Generates minisign key pairs, signs a file, verifies a
+# signature with two independent Rust implementations.
+[[bin]]
+name = "k4-sign"
+path = "src/main.rs"
+
+[dependencies]
+minisign = "0.10.0"
+minisign-verify = "0.3.0"
+
+[profile.release]
+debug = false

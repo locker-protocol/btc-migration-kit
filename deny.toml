@@ -1,0 +1,55 @@
+# cargo-deny 0.22: licences, sources, banned crates and advisories of the kit's dependency graph.
+# Run: cargo deny check (part of the full pass of each lot).
+
+[graph]
+all-features = true
+
+[advisories]
+# The RustSec advisory database (fetched by cargo-deny). Every advisory that applies fails the check.
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+# Licences of the code the kit ships and links, exactly those met in its graph (a licence allowed
+# but never met is a cargo-deny warning). Anything else fails the check.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    # hex_lit (a dependency of rust-bitcoin): the MIT licence with one more clause, "no false
+    # attribs" (an altered copy must not claim to be the original). Permissive, and compatible with
+    # MIT OR Apache-2.0 distribution.
+    "MITNFA",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The scanner opens no connection; the sources crate uses the standard library's sockets only. No
+# HTTP, TLS, RPC or async networking crate may enter the graph: the exact names of bmk-cli's
+# no-network test (DENY_EXACT, 55 names); its name prefixes are checked by that test alone.
+deny = [
+    { name = "reqwest" }, { name = "hyper" }, { name = "h2" }, { name = "h3" }, { name = "tokio" },
+    { name = "mio" }, { name = "ureq" }, { name = "minreq" }, { name = "bitreq" },
+    { name = "curl" }, { name = "curl-sys" }, { name = "isahc" }, { name = "surf" },
+    { name = "attohttpc" }, { name = "electrum-client" }, { name = "esplora-client" },
+    { name = "bitcoincore-rpc" }, { name = "bitcoincore-rpc-json" }, { name = "corepc-client" },
+    { name = "bitcoind" }, { name = "jsonrpc" }, { name = "jsonrpsee" }, { name = "socket2" },
+    { name = "native-tls" }, { name = "openssl" }, { name = "openssl-sys" }, { name = "rustls" },
+    { name = "async-std" }, { name = "async-io" }, { name = "async-net" }, { name = "smol" },
+    { name = "tungstenite" }, { name = "async-tungstenite" }, { name = "quinn" },
+    { name = "libp2p" }, { name = "zmq" }, { name = "zmq-sys" }, { name = "nng" },
+    { name = "nng-sys" }, { name = "bdk_electrum" }, { name = "bdk_esplora" },
+    { name = "bdk_bitcoind_rpc" }, { name = "bdk_kyoto" }, { name = "kyoto-cbf" },
+    { name = "nakamoto" }, { name = "electrsd" }, { name = "corepc-node" }, { name = "tonic" },
+    { name = "axum" }, { name = "warp" }, { name = "tiny_http" }, { name = "websocket" },
+    { name = "ws" }, { name = "lettre" }, { name = "ssh2" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,78 @@
+{
+  "bip360_active": false,
+  "format": "chain-facts/1",
+  "history": "complete",
+  "network": "regtest",
+  "scripts": [
+    {
+      "first_spend": {
+        "height": 120,
+        "txid": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+      },
+      "script_pubkey": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac",
+      "spend_count": 2,
+      "tx_count": 4
+    }
+  ],
+  "source": "synthetic regtest example, not chain data",
+  "tip": {
+    "hash": "000000000000000000000000000000000000000000000000000000000000012c",
+    "height": 300
+  },
+  "transactions": [
+    {
+      "height": 100,
+      "hex": "0200000001a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1000000006a473030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff01e803000000000000160014b46abf4d9e1746e33bcc39cea3de876c29c4adf300000000",
+      "prevout_scripts": [
+        "76a914751e76e8199196d454941c45d1b3a323f1433bd688ac"
+      ],
+      "txid": "2645a954aeca532040267be1575ef080a733a1f65bd1821b46a2ee2eac4622de"
+    },
+    {
+      "height": 110,
+      "hex": "02000000000101a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a20000000023220020d214728aac37c75f9b3442348c35501356923349a67011cbba9d0f8cdf633e3dffffffff01e803000000000000160014b46abf4d9e1746e33bcc39cea3de876c29c4adf30300473030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030255121022f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe451ae00000000",
+      "prevout_scripts": [
+        "a914318a4fae0626cf30bd065fb2e0b4c8d50955363e87"
+      ],
+      "txid": "36c916be55f59dad378ec6e5d05471082e037510748328257afb0fbab662087a"
+    }
+  ],
+  "utxos": [
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:0",
+      "script_pubkey": "0014751e76e8199196d454941c45d1b3a323f1433bd6",
+      "value_sats": 150000
+    },
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:1",
+      "script_pubkey": "001406afd46bcdfd22ef94ac122aa11f241244a37ecc",
+      "value_sats": 250000
+    },
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:2",
+      "script_pubkey": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac",
+      "value_sats": 350000
+    },
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:3",
+      "script_pubkey": "51209317856ed22b3699e792f38ad803f9f3fafabf70a2c8983af715592242c29ca8",
+      "value_sats": 450000
+    },
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:4",
+      "script_pubkey": "52200521ce79c642ea321ae0417134d9eaa75ccdf38c9e7ef2ecb3d5a7d267c2711f",
+      "value_sats": 550000
+    },
+    {
+      "height": 250,
+      "outpoint": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0:5",
+      "script_pubkey": "0020d214728aac37c75f9b3442348c35501356923349a67011cbba9d0f8cdf633e3d",
+      "value_sats": 650000
+    }
+  ]
+}

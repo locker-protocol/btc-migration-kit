@@ -1,0 +1,26 @@
+[package]
+name = "bmk-sources"
+description = "Chain facts sources for the exposure scanner: a local Electrum server (light mode), Bitcoin Core's REST interface (full mode, a local index of the whole chain), and the tables of a chain-wide index of published keys. Uses the standard library's sockets only, towards the addresses given; loopback only unless told otherwise."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bmk-facts"
+path = "src/bin/bmk-facts.rs"
+
+[dependencies]
+bmk-core = { workspace = true }
+bmk-inputs = { workspace = true }
+bitcoin = { workspace = true }
+miniscript = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bmk-scan = { workspace = true }
+
+[lints]
+workspace = true

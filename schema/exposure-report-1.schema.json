@@ -1,0 +1,941 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exposure report, format exposure-report/1",
+  "description": "Written by the scan command. Levels and action keys follow BIP 362 version 0.8.1; each level carries the action key of BIP 362 Appendix A. The report computes no score. The digest is the SHA-256 of the canonical JSON of the report without its digest member (object keys sorted, no whitespace).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "tool",
+    "standard",
+    "notice",
+    "network",
+    "facts",
+    "inputs",
+    "declarations",
+    "summary",
+    "outputs",
+    "warnings",
+    "digest"
+  ],
+  "properties": {
+    "format": {
+      "const": "exposure-report/1"
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "standard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bip362",
+        "bip362_text_commit",
+        "bip360"
+      ],
+      "properties": {
+        "bip362": {
+          "type": "string"
+        },
+        "bip362_text_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "bip360": {
+          "type": "string"
+        }
+      }
+    },
+    "notice": {
+      "type": "string"
+    },
+    "network": {
+      "$ref": "#/$defs/network"
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "sha256",
+        "tip",
+        "history",
+        "bip360_active",
+        "source",
+        "counts",
+        "provenance"
+      ],
+      "properties": {
+        "format": {
+          "const": "chain-facts/1"
+        },
+        "sha256": {
+          "$ref": "#/$defs/hex32"
+        },
+        "tip": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "height",
+            "hash"
+          ],
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/count"
+            },
+            "hash": {
+              "$ref": "#/$defs/hex32"
+            }
+          }
+        },
+        "history": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "bip360_active": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "utxos",
+            "scripts",
+            "published_keys",
+            "ignored_published_keys",
+            "revealed_scripts",
+            "revealed_leaves",
+            "transactions",
+            "indexed_commitments"
+          ],
+          "properties": {
+            "utxos": {
+              "$ref": "#/$defs/count"
+            },
+            "scripts": {
+              "$ref": "#/$defs/count"
+            },
+            "published_keys": {
+              "$ref": "#/$defs/count"
+            },
+            "ignored_published_keys": {
+              "$ref": "#/$defs/count"
+            },
+            "revealed_scripts": {
+              "$ref": "#/$defs/count"
+            },
+            "revealed_leaves": {
+              "$ref": "#/$defs/count"
+            },
+            "transactions": {
+              "$ref": "#/$defs/count"
+            },
+            "indexed_commitments": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        "provenance": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "server_kind",
+                "server",
+                "software",
+                "remote",
+                "scripts_asked",
+                "neighbour_scripts_asked",
+                "merkle_proofs_checked",
+                "unconfirmed_ignored"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "light",
+                    "full",
+                    "utxo-set",
+                    "tables"
+                  ]
+                },
+                "server_kind": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "server": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "software": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256
+                },
+                "remote": {
+                  "type": "boolean"
+                },
+                "scripts_asked": {
+                  "$ref": "#/$defs/count"
+                },
+                "neighbour_scripts_asked": {
+                  "$ref": "#/$defs/count"
+                },
+                "merkle_proofs_checked": {
+                  "$ref": "#/$defs/count"
+                },
+                "unconfirmed_ignored": {
+                  "$ref": "#/$defs/count"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/input"
+      }
+    },
+    "declarations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/declaration"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by_level",
+        "total",
+        "out_of_band_disclosure",
+        "p2mr_pre_activation"
+      ],
+      "properties": {
+        "by_level": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "EXPOSED_AT_REST",
+            "EXPOSED_ON_SPEND",
+            "NOT_EXPOSED",
+            "UNDETERMINED"
+          ],
+          "properties": {
+            "EXPOSED_AT_REST": {
+              "$ref": "#/$defs/level_totals",
+              "properties": {
+                "action": {
+                  "const": "MIGRATE"
+                }
+              }
+            },
+            "EXPOSED_ON_SPEND": {
+              "$ref": "#/$defs/level_totals",
+              "properties": {
+                "action": {
+                  "const": "SWEEP_WHEN_SPENDING"
+                }
+              }
+            },
+            "NOT_EXPOSED": {
+              "$ref": "#/$defs/level_totals",
+              "properties": {
+                "action": {
+                  "const": "NONE"
+                }
+              }
+            },
+            "UNDETERMINED": {
+              "$ref": "#/$defs/level_totals",
+              "properties": {
+                "action": {
+                  "const": "MIGRATE"
+                }
+              }
+            }
+          }
+        },
+        "total": {
+          "$ref": "#/$defs/totals"
+        },
+        "out_of_band_disclosure": {
+          "$ref": "#/$defs/totals"
+        },
+        "p2mr_pre_activation": {
+          "$ref": "#/$defs/totals"
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "$defs": {
+    "network": {
+      "enum": [
+        "bitcoin",
+        "testnet",
+        "testnet4",
+        "signet",
+        "regtest"
+      ]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "count_or_null": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "hex32": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hex32_or_null": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "level": {
+      "enum": [
+        "EXPOSED_AT_REST",
+        "EXPOSED_ON_SPEND",
+        "NOT_EXPOSED",
+        "UNDETERMINED"
+      ]
+    },
+    "action": {
+      "enum": [
+        "MIGRATE",
+        "SWEEP_WHEN_SPENDING",
+        "NONE"
+      ]
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outputs",
+        "value_sats"
+      ],
+      "properties": {
+        "outputs": {
+          "$ref": "#/$defs/count"
+        },
+        "value_sats": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "level_totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outputs",
+        "value_sats",
+        "action"
+      ],
+      "properties": {
+        "outputs": {
+          "$ref": "#/$defs/count"
+        },
+        "value_sats": {
+          "$ref": "#/$defs/count"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "file_sha256",
+        "descriptor_checksums",
+        "key_fingerprints",
+        "scripts",
+        "scripts_with_unspent_outputs"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "descriptor",
+            "descriptor_file",
+            "xpub",
+            "address_list"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "file_sha256": {
+          "$ref": "#/$defs/hex32_or_null"
+        },
+        "descriptor_checksums": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{8}$"
+          }
+        },
+        "key_fingerprints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}$"
+          }
+        },
+        "scripts": {
+          "$ref": "#/$defs/count"
+        },
+        "scripts_with_unspent_outputs": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "via",
+        "reference",
+        "outputs"
+      ],
+      "properties": {
+        "via": {
+          "enum": [
+            "extended_public_key",
+            "signed_message"
+          ]
+        },
+        "reference": {
+          "type": "string"
+        },
+        "outputs": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outpoint",
+        "height",
+        "value_sats",
+        "script_pubkey",
+        "address",
+        "script_type",
+        "level",
+        "action",
+        "evidence",
+        "attributes",
+        "source"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ],
+            "properties": {
+              "level": {
+                "const": "EXPOSED_AT_REST"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "MIGRATE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "level"
+            ],
+            "properties": {
+              "level": {
+                "const": "EXPOSED_ON_SPEND"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "SWEEP_WHEN_SPENDING"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "level"
+            ],
+            "properties": {
+              "level": {
+                "const": "NOT_EXPOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "NONE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "level"
+            ],
+            "properties": {
+              "level": {
+                "const": "UNDETERMINED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "MIGRATE"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "outpoint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}:[0-9]+$"
+        },
+        "height": {
+          "$ref": "#/$defs/count"
+        },
+        "value_sats": {
+          "$ref": "#/$defs/count"
+        },
+        "script_pubkey": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$"
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "script_type": {
+          "enum": [
+            "p2pk",
+            "p2ms",
+            "p2pkh",
+            "p2sh",
+            "p2wpkh",
+            "p2wsh",
+            "p2tr",
+            "p2mr",
+            "witness_unknown",
+            "nonstandard"
+          ]
+        },
+        "level": {
+          "$ref": "#/$defs/level"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attribute"
+          }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "derivation_index"
+          ],
+          "properties": {
+            "input": {
+              "$ref": "#/$defs/count"
+            },
+            "derivation_index": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "valid_keys",
+            "txid",
+            "height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "structural_public_key"
+            },
+            "valid_keys": {
+              "$ref": "#/$defs/count"
+            },
+            "txid": {
+              "$ref": "#/$defs/hex32"
+            },
+            "height": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule"
+          ],
+          "properties": {
+            "rule": {
+              "const": "no_valid_public_key"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule"
+          ],
+          "properties": {
+            "rule": {
+              "const": "unrecognized_script"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "count",
+            "txid",
+            "height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "own_spend_count"
+            },
+            "count": {
+              "$ref": "#/$defs/count"
+            },
+            "txid": {
+              "$ref": "#/$defs/hex32_or_null"
+            },
+            "height": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "via",
+            "public_key_x",
+            "encoding",
+            "txid",
+            "height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "derived_published_key"
+            },
+            "via": {
+              "enum": [
+                "published_key_hash",
+                "p2sh_p2wpkh_wrapped_key_hash"
+              ]
+            },
+            "public_key_x": {
+              "$ref": "#/$defs/hex32"
+            },
+            "encoding": {
+              "enum": [
+                "compressed_even_y",
+                "compressed_odd_y",
+                "uncompressed_even_y",
+                "uncompressed_odd_y",
+                "hybrid_even_y",
+                "hybrid_odd_y"
+              ]
+            },
+            "txid": {
+              "$ref": "#/$defs/hex32_or_null"
+            },
+            "height": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "via",
+            "script_sha256",
+            "txid",
+            "height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "derived_revealed_script"
+            },
+            "via": {
+              "enum": [
+                "revealed_script_hash160",
+                "p2sh_p2wsh_wrapped_script",
+                "revealed_script_sha256"
+              ]
+            },
+            "script_sha256": {
+              "$ref": "#/$defs/hex32"
+            },
+            "txid": {
+              "$ref": "#/$defs/hex32_or_null"
+            },
+            "height": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "via",
+            "table",
+            "index_height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "derived_index_record"
+            },
+            "via": {
+              "enum": [
+                "published_key_hash",
+                "p2sh_p2wpkh_wrapped_key_hash",
+                "revealed_script_hash160",
+                "p2sh_p2wsh_wrapped_script",
+                "revealed_script_sha256"
+              ]
+            },
+            "table": {
+              "enum": [
+                "pubkey_hash_index.bin",
+                "script_hash_index_20.bin",
+                "script_hash_index_32.bin"
+              ]
+            },
+            "index_height": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "via",
+            "leaf_hash",
+            "leaf_version",
+            "depth",
+            "txid",
+            "height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "derived_revealed_leaf"
+            },
+            "via": {
+              "const": "revealed_leaf_merkle_path"
+            },
+            "leaf_hash": {
+              "$ref": "#/$defs/hex32"
+            },
+            "leaf_version": {
+              "$ref": "#/$defs/count"
+            },
+            "depth": {
+              "$ref": "#/$defs/count"
+            },
+            "txid": {
+              "$ref": "#/$defs/hex32_or_null"
+            },
+            "height": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "tip_height"
+          ],
+          "properties": {
+            "rule": {
+              "const": "derived_condition_not_met"
+            },
+            "tip_height": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule",
+            "spend_count"
+          ],
+          "properties": {
+            "rule": {
+              "const": "partial_history"
+            },
+            "spend_count": {
+              "$ref": "#/$defs/count_or_null"
+            }
+          }
+        }
+      ]
+    },
+    "attribute": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "note"
+          ],
+          "properties": {
+            "kind": {
+              "const": "p2mr_pre_activation"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "chain_derived",
+            "via",
+            "reference",
+            "advice"
+          ],
+          "properties": {
+            "kind": {
+              "const": "out_of_band_disclosure"
+            },
+            "chain_derived": {
+              "const": false
+            },
+            "via": {
+              "enum": [
+                "extended_public_key",
+                "signed_message"
+              ]
+            },
+            "reference": {
+              "type": "string"
+            },
+            "advice": {
+              "const": "MIGRATE"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

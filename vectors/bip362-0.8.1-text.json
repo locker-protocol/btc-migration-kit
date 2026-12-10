@@ -1,0 +1,159 @@
+{
+  "title": "BIP 362 test vectors, as written in bip-0362.md",
+  "bip362_version": "0.8.1",
+  "source": {
+    "repository": "https://github.com/bitcoin/bips",
+    "pull_request": 2294,
+    "commit": "89b9ef8ea23564372654097ddc5e0618172a7a8d",
+    "file": "bip-0362.md",
+    "section": "Test Vectors"
+  },
+  "license": "BSD-2-Clause OR CC0-1.0, at the recipient's option; the test vectors are additionally placed under CC0-1.0 (bip-0362.md, section Copyright). This file is used under CC0-1.0.",
+  "notes": [
+    "Script vectors give a scriptPubKey and the level required for an output with that scriptPubKey and no derived disclosure.",
+    "History vectors give a condition and the required level; the BIP gives no data for them, so the tests of this repository build one scenario per condition.",
+    "appendix_a gives the level and action key columns of the table of Appendix A (Holder Implications); the advice column is not copied.",
+    "Descriptions are copied from the BIP; one dash character in two descriptions is written here as a comma."
+  ],
+  "appendix_a": [
+    { "level": "EXPOSED_AT_REST", "action": "MIGRATE" },
+    { "level": "EXPOSED_ON_SPEND", "action": "SWEEP_WHEN_SPENDING" },
+    { "level": "NOT_EXPOSED", "action": "NONE" },
+    { "level": "UNDETERMINED", "action": "MIGRATE" }
+  ],
+  "script_vectors": [
+    {
+      "id": "script-01",
+      "description": "P2PK, uncompressed key (genesis coinbase output script)",
+      "script_pubkey": "4104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "script-02",
+      "description": "P2PK, compressed key",
+      "script_pubkey": "2102f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9ac",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "script-03",
+      "description": "P2PKH",
+      "script_pubkey": "76a91489abcdefabbaabbaabbaabbaabbaabbaabbaabba88ac",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "script-04",
+      "description": "P2MS, 1-of-2 bare multisig",
+      "script_pubkey": "51210222222222222222222222222222222222222222222222222222222222222222222103333333333333333333333333333333333333333333333333333333333333333352ae",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "script-05",
+      "description": "P2SH",
+      "script_pubkey": "a91489abcdefabbaabbaabbaabbaabbaabbaabbaabba87",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "script-06",
+      "description": "P2WPKH (witness v0, 20-byte program)",
+      "script_pubkey": "001489abcdefabbaabbaabbaabbaabbaabbaabbaabba",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "script-07",
+      "description": "P2WSH (witness v0, 32-byte program)",
+      "script_pubkey": "00201111111111111111111111111111111111111111111111111111111111111111",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "script-08",
+      "description": "P2TR (witness v1, 32-byte program; output key is the generator's x-coordinate)",
+      "script_pubkey": "512079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "script-09",
+      "description": "P2MR (witness v2, 32-byte program, BIP 360)",
+      "script_pubkey": "52201111111111111111111111111111111111111111111111111111111111111111",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "script-10",
+      "description": "Witness v2, 16-byte program, valid per BIP 350, semantics unassigned",
+      "script_pubkey": "5210751e76e8199196d454941c45d1b3a323",
+      "expected": "UNDETERMINED"
+    },
+    {
+      "id": "script-11",
+      "description": "Witness v16, 40-byte program, valid per BIP 350, semantics unassigned",
+      "script_pubkey": "60285fbf4c95ba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1c",
+      "expected": "UNDETERMINED"
+    }
+  ],
+  "history_vectors": [
+    {
+      "id": "history-01",
+      "condition": "P2PKH script, one or more confirmed spends, balance remains",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-02",
+      "condition": "P2WSH script, one or more confirmed spends, balance remains",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-03",
+      "condition": "P2PKH script, no confirmed spend, retrieved history truncated",
+      "expected": "UNDETERMINED"
+    },
+    {
+      "id": "history-04",
+      "condition": "P2PKH script, no confirmed spend, derived condition checked and not met",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "history-05",
+      "condition": "P2TR script, no transactions at all",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-06",
+      "condition": "P2MR script, no confirmed spend, derived condition checked and not met",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "history-07",
+      "condition": "P2MR script, a confirmed spend revealed a leaf and Merkle path giving its root",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-08",
+      "condition": "P2MR script, no confirmed spend, a confirmed P2TR script-path spend revealed a leaf and path giving its root",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-09",
+      "condition": "P2MR script, no confirmed spend, a key in one of its leaves is a published key, derived condition checked and not met",
+      "expected": "EXPOSED_ON_SPEND"
+    },
+    {
+      "id": "history-10",
+      "condition": "P2PKH script, no confirmed spend, its key was revealed in a leaf by a confirmed P2MR spend",
+      "expected": "EXPOSED_AT_REST"
+    },
+    {
+      "id": "history-11",
+      "condition": "Hash-committed script (e.g. P2SH), aggregate statistics unavailable, history incomplete",
+      "expected": "UNDETERMINED"
+    },
+    {
+      "id": "history-12",
+      "condition": "P2MR script, positive spend count, spends not examined",
+      "expected": "UNDETERMINED"
+    },
+    {
+      "id": "history-13",
+      "condition": "P2PKH script, zero spend count from an address-indexed source, its key published in a transaction the implementation examined",
+      "expected": "EXPOSED_AT_REST"
+    }
+  ]
+}

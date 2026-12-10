@@ -1,0 +1,262 @@
+# btc-migration-kit
+
+Working name. An offline exposure scanner for Bitcoin outputs, following
+[BIP 362](https://github.com/bitcoin/bips/pull/2294), "Output Public Key Exposure Classification".
+This is version 0.1.0-dev: the offline core (lot M1a), the sources of chain facts (M1b), and the
+Coldcard export, the PDF report and the differential bench (M1c).
+
+## What it does
+
+* Reads public wallet data: output descriptors (BIP 380 to 386, multipath `<0;1>` included, and
+  the top-level `addr()`, `raw()` (BIP 385), `combo()` (BIP 384) and `rawtr()` (BIP 394) that
+  watch-only and migrated wallets hold), extended public keys (BIP 32, or SLIP-132 `ypub`, `zpub`
+  and their testnet forms), address lists, Bitcoin Core `listdescriptors` exports, and the Coldcard
+  generic export (its `bip44`, `bip49`, `bip84` and `bip86` sections, each checked against the
+  first address the export states; `bip48` multisig sections are left aside). Ranged descriptors
+  are derived up to a gap limit.
+* Reads the chain facts from a JSON file that states the tip it was read at
+  ([docs/FACTS-FORMAT.md](docs/FACTS-FORMAT.md)).
+* Gives each unspent output one of the four BIP 362 levels, with the action key of BIP 362
+  Appendix A, the evidence that established the level (the rule, and the transaction id and height
+  where the key was published or the script revealed), and attributes that never change the
+  level: an off-chain disclosure declared by the user, and the flag of a witness version 2 output
+  before BIP 360 activates.
+* Writes a JSON report ([schema/exposure-report-1.schema.json](schema/exposure-report-1.schema.json))
+  with totals per level (count and value), the facts' tip, the tool version and a digest; and,
+  from that report once its digest is checked, a PDF whose bytes depend on the report alone
+  (`bmk report-pdf`).
+
+| Level | When | Action |
+| --- | --- | --- |
+| `EXPOSED_AT_REST` | A public key the output depends on is on the chain: in its `scriptPubKey` (P2PK, bare multisig, P2TR), or published elsewhere under a hash the output commits to, or its script was revealed, or the same `scriptPubKey` was spent from. | `MIGRATE` |
+| `EXPOSED_ON_SPEND` | The output commits only to a hash, and the facts were checked against every confirmed transaction up to the tip: no exposure found on chain. | `SWEEP_WHEN_SPENDING` |
+| `NOT_EXPOSED` | Reserved for output types that require a post-quantum signature on every path. No type qualifies today, so it is never assigned. | `NONE` |
+| `UNDETERMINED` | The data establish no other level (partial history, unknown output type, invalid key). | `MIGRATE` |
+
+## What it does not do
+
+* **No keys.** It never receives, derives or prints a private key, an extended private key or a
+  recovery phrase. Input that carries private key material (an extended private key or a WIF key)
+  is refused before parsing, and so is what looks like a recovery phrase (12 or more words of 3 to 8
+  letters in a row) where a descriptor, an extended key, an address or a signature is expected.
+  Error messages are fixed texts: they name the input and at most a position in it, never repeat
+  it, and never show a parser's own message, which may quote it. A command line that cannot be read
+  is shown back only when no argument looks like a secret, and a file path that does is not shown.
+  Comment lines and the text of a signed message are prose: they are not checked for a phrase, and
+  are never repeated either.
+* **No signing.** Nothing is signed.
+* **No network in the scanner.** `bmk scan` opens no connection: no node, no server, no telemetry.
+  Tests prove it: no networking crate in `Cargo.lock`; no socket API and no way to run another
+  program (`std::process` beyond the exit code) in its sources; no I/O at all in the three library
+  crates. The facts it reads are written by `bmk-facts` (crate `bmk-sources`, the kit's only crate
+  with sockets, the standard library's), which connects only to the server named on its command
+  line, and only on this machine unless `--allow-remote` is given; the facts and the report then
+  say that a remote server saw the wallet's scripts.
+* **No score**, and no wording beyond what the chain shows: `EXPOSED_ON_SPEND` reads "no exposure
+  found on chain", never more. Levels do not cover keys disclosed in unconfirmed transactions, on
+  forks or through extended public keys given to third parties (see
+  [THREAT-MODEL.md](THREAT-MODEL.md)).
+* **No index of published keys is queried over a network** (BIP 362, "Indexer Blind Spots"): the
+  scanner knows only the keys, scripts, leaves and index records the facts file lists. Facts from
+  an address-indexed source (an Electrum server) miss keys published only in P2PK or bare multisig
+  outputs, or inside other scripts; such facts say `history: partial`, and hash-committed outputs
+  without positive evidence are then `UNDETERMINED`, never `EXPOSED_ON_SPEND`. The tables of a
+  chain-wide index (`btc-exposure-index`) are read locally, after checking their digests, and add
+  evidence only where they hold a record.
+* Not yet: an Esplora source (version 0.2, with a warning for any public instance), the speed
+  target for 100,000 addresses, `musig()` key expressions (BIP 390), BIP 322 signed messages.
+
+## Build and run
+
+Rust 1.92 or later.
+
+```
+cargo build --release
+target/release/bmk scan --network regtest \
+    --facts examples/regtest-facts.json \
+    --addresses examples/regtest-addresses.txt \
+    --out report.json
+```
+
+Other inputs (each option can be repeated):
+
+```
+bmk scan --network bitcoin --facts facts.json --descriptor "wpkh([d34db33f/84h/0h/0h]xpub.../<0;1>/*)"
+bmk scan --network bitcoin --facts facts.json --xpub zpub... --gap-limit 20
+bmk scan --network bitcoin --facts facts.json --descriptor-file listdescriptors.json
+bmk scan --network bitcoin --facts facts.json --xpub xpub... \
+    --disclosed-xpub xpub... --signed-message message.txt
+bmk scan --network bitcoin --facts facts.json --descriptor-file coldcard-export.json
+bmk report-pdf --report report.json --out report.pdf
+bmk vectors                                   # BIP 362 text vectors and the 145 reference vectors
+```
+
+Facts from a source you run (lot M1b; inputs as for `bmk scan`):
+
+```
+bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoin --xpub zpub... --out facts.json
+bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file wallet.json --out facts.json
+bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
+bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
+```
+
+* `full`: Bitcoin Core 30 or later with `-rest=1`. A local index of every block of the best chain
+  (`/rest/block`, `/rest/spenttxouts`), kept in `--index-dir`; complete history, every confirmed
+  spend counted; blocks reorganised away are dropped at each run. The node is never asked about a
+  script.
+* `light`: an Electrum server. Partial history. Every listed transaction is checked against its
+  block header by a Merkle proof; a 64-byte transaction is refused; the server's genesis block
+  must be the network's; the neighbour scripts (other encodings and wrappers of the same keys and
+  scripts) are asked too (`--no-neighbours` to skip them). Unconfirmed history is never a fact.
+* `utxos`: Bitcoin Core's UTXO set (`scantxoutset` over RPC, with the node's cookie file, which is
+  read only for the request header and never shown). The unspent outputs at the node's tip, in
+  one pass over the UTXO set per batch of scripts, without an index; no history, so hash-committed
+  outputs come out `UNDETERMINED`. A script counts as used when it holds an unspent output.
+* `tables`: adds the records of a chain-wide index to facts read at the tables' height, after
+  checking each table against the `SHA256SUMS` of its directory.
+
+* `--xpub` with a plain `xpub` scans the four usual single-key types (`pkh`, `sh(wpkh)`, `wpkh`,
+  `tr`); a `ypub` scans `sh(wpkh)` and a `zpub` scans `wpkh`; each covers the receive and change
+  chains. Multisig keys (`Ypub`, `Zpub`) need the wallet's descriptor.
+* `--gap-limit` (default 20, at most 100,000) is the number of consecutive unused scripts derived
+  after the last used one; "used" means the facts show an unspent output or some history for the
+  script. Derivation stops at the last unhardened index, with a warning. Only the scripts that hold
+  unspent outputs are kept in memory.
+* `--disclosed-xpub` declares an extended public key as given to a third party: outputs whose keys
+  are its non-hardened descendants get an `out_of_band_disclosure` attribute. The match is made on
+  the extended keys of descriptor and `--xpub` inputs. A key given alone (a descriptor with a plain
+  public key) or an address carries no derivation, so its outputs are marked only when the same
+  script is also derived from an extended key input of the scan. A script that several inputs yield
+  is reported once, under the first of them, with the declarations of all of them.
+  `--signed-message` reads an armored BIP 137 signed message, recovers its key, checks it against
+  the stated address, and marks the outputs that commit to that key. Neither changes a level.
+* The report goes to standard output when `--out` is absent or `-`; a short summary goes to
+  standard error.
+
+Exit codes: 0 report written; 1 internal error; 2 usage error; 3 an input was refused; 4 the
+facts file was refused or describes another network; 5 the report could not be written; 6
+(`vectors`) a test vector failed.
+
+## Example
+
+`examples/` holds a synthetic regtest wallet of six outputs, each meeting one rule: a P2WPKH output
+whose key was published by spending a P2PKH output of the same key (`EXPOSED_AT_REST`, by the
+derived condition), a P2WPKH output with nothing found (`EXPOSED_ON_SPEND`), a P2PKH output already
+spent from (`EXPOSED_AT_REST`, by the spend count), a P2TR output (`EXPOSED_AT_REST`, structural),
+a P2MR output before BIP 360 activation (`EXPOSED_ON_SPEND`, with the pre-activation flag), and a
+P2WSH output whose witness script was revealed by a P2SH-P2WSH spend of the same script
+(`EXPOSED_AT_REST`). A test regenerates these files from code and checks that they are current
+(`BMK_WRITE_EXAMPLES=1 cargo test -p bmk-cli` rewrites them).
+
+## BIP 362 version and test vectors
+
+* Implemented: **BIP 362 version 0.8.1**, the text of bitcoin/bips pull request 2294 at commit
+  `89b9ef8ea23564372654097ddc5e0618172a7a8d` (8 December 2026). P2MR follows BIP 360 version
+  0.12.1.
+* `vectors/bip362-0.8.1-text.json` holds the vectors written in `bip-0362.md` itself: 11 script
+  vectors and 13 history conditions, and the level and action key columns of its Appendix A. They
+  come from the bips repository and are copied under the BIP's licence (BSD-2-Clause OR CC0-1.0;
+  the test vectors are additionally CC0-1.0), used here under CC0-1.0. The history conditions carry
+  no data; the test suite builds one scenario per condition.
+* The reference implementation's `test_vectors.json`
+  ([duncan0k/pubkey-exposure-classification](https://github.com/duncan0k/pubkey-exposure-classification),
+  commit `148e96180470a113fe326ba62279c3f39c648874`: 14 script, 20 history, 75 classification and
+  36 extraction vectors, 60 more classification targets inside them) is copied unchanged in
+  `vectors/reference/`, with that repository's `LICENSE` and a `SHA256SUMS`; it is used under
+  CC0-1.0, which the licence offers and under which it places the vectors. At that commit the reference implementation follows BIP 362
+  **version 0.8.0** (its `bip-0362.md` says so); its vectors are valid for 0.8.1, whose changelog
+  reads "no test vector changes", but it does not model the 0.8.1 clarifications, among them that a
+  positive count of confirmed spends establishes `EXPOSED_AT_REST` for P2PKH, P2WPKH, P2SH and
+  P2WSH even when the spend published no key.
+* `cargo test` and `bmk vectors` run the embedded reference vectors with nothing outside the
+  repository. The one test that reads a file outside it (`bip-0362.md`, from the path in
+  `BIP362_TEXT`, to check that the copied text vectors still match it) is marked `#[ignore]` with
+  its reason: a plain `cargo test` lists it as ignored, never as passed;
+  `cargo test -- --include-ignored` runs it, and then a missing variable fails the test. The rules that a review found tested only by the reference
+  vectors (keys in whole witness elements, in a coinbase `scriptSig`, in the 32-byte witness
+  arguments of a P2MR script-path spend and in revealed scripts, and the Appendix A action keys)
+  also have tests that need nothing outside the repository.
+* With both sources, every vector passes: 11 of 11 script vectors, 13 of 13 history conditions
+  and 4 of 4 Appendix A rows of the BIP text, 145 of 145 reference vectors and their 60
+  classification targets.
+* Where BIP 362 leaves a choice open, this implementation follows the conventions of the reference
+  implementation, so both give the same level for the same bytes: script decoding stops at the
+  first incomplete push; a P2PK output is one 33- or 65-byte push and `OP_CHECKSIG`, whatever the
+  push opcode; bare multisig is `m`, exactly `n` key pushes of 33 or 65 bytes, `n` and
+  `OP_CHECKMULTISIG` with `m <= n <= 16`, and is `EXPOSED_AT_REST` with any valid key; P2PK, bare
+  multisig and P2TR outputs without a valid key are `UNDETERMINED`; valid SEC keys count in output
+  pushes, `scriptSig` pushes, whole witness elements and pushes of revealed scripts; P2TR output
+  keys, control block internal keys, 32-byte pushes of revealed leaves and 32-byte witness
+  arguments of script-path spends count as x-only keys; no other 32-byte item does.
+* Under the consensus rules implemented, no leaf can require a post-quantum signature, so every
+  revealed leaf discloses the P2MR outputs it matches (BIP 362, post-quantum leaf exception).
+
+## Tests
+
+Test names start with their class:
+
+* `passant`: the rule fires where it must;
+* `cassant`: bad or hostile input is refused or classed `UNDETERMINED`, never given a wrong level;
+* `neutre`: what must not change does not;
+* `inverse`: the opposite case, where the rule must not fire;
+* `derive`: a property derived from another source agrees (the BIP 362 vectors, rust-bitcoin, the
+  test vectors of BIP 84, 86, 49, 384, 385, 386 and 394, phrases of the BIP 39 test vectors, an
+  independent big-integer computation, a recomputed digest).
+
+Every classifier rule has its five, in `crates/bmk-core/tests/rules.rs`; the two attributes, which
+the scan attaches, in `crates/bmk-scan/tests/scan.rs` (the P2MR flag also in the core); the facts
+parser, the inputs, the gap limit, the report, the command line and the no-network proof have
+theirs.
+
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check                                  # deny.toml: licences, sources, banned crates, advisories
+BIP362_TEXT=/path/to/bip-0362.md cargo test -- --include-ignored
+KIT_REGTEST_DATA=/tmp/kit-regtest KIT_REFERENCE_DIR=/path/to/pubkey-exposure-classification \
+    sh regtest/run.sh                             # the nine regtest scenarios, in containers
+python3 -I bench/differential/diff.py --reference /path/to/pubkey-exposure-classification vectors
+```
+
+The differential bench (`bench/differential/diff.py`) runs the reference implementation of BIP 362
+(Python, loaded from a checkout, nothing installed) next to the kit: on the 145 reference vectors
+(same counts by kind, every vector passing in both), and on every output of a report, where the
+reference classifies the same script under the same evidence: the regtest reports, and any report
+written from real facts (`diff.py --reference DIR facts FACTS.json REPORT.json`). Any difference
+fails. Facts that carry records of a chain-wide index are not compared: the reference does not
+model them.
+
+Properties over generated inputs (`proptest`) cover the parsers and the classifier; the same entry
+points are libFuzzer targets in `fuzz/` (`cargo +nightly fuzz run facts_json`), outside the
+workspace.
+
+## Layout
+
+* `crates/bmk-core`: BIP 362 levels, key encodings, script recognition, evidence extraction from
+  transactions, the `ChainFacts` trait, an in-memory index, the JSON facts parser, the classifier,
+  the vector runners. No I/O, no network, `#![forbid(unsafe_code)]`.
+* `crates/bmk-inputs`: descriptors (with `addr()`, `raw()`, `rawtr()` and `combo()`), extended
+  public keys, address lists, `listdescriptors` exports, declared disclosures, detection of private
+  keys and recovery phrases. No I/O.
+* `crates/bmk-scan`: the scan (gap limit, matching, attributes) and the report, with its canonical
+  JSON digest. No I/O.
+* `crates/bmk-cli`: the `bmk` command. It reads and writes files, and opens no connection.
+* `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Bitcoin Core REST, index
+  tables); the only crate with sockets.
+* `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers.
+* `bench/differential/`: the kit against the reference implementation of BIP 362.
+* `fuzz/`: libFuzzer targets (nightly, outside the workspace).
+* `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),
+  `examples/`, `docs/`.
+
+## Licence
+
+Licensed under either of the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apache License,
+Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), at your option. Unless you explicitly state
+otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in
+the Apache-2.0 licence, shall be dual licensed as above, without any additional terms or
+conditions.
+
+`vectors/bip362-0.8.1-text.json` reproduces test vectors of BIP 362, available under BSD-2-Clause
+OR CC0-1.0 (the vectors additionally under CC0-1.0).

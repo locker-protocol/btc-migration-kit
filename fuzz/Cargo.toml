@@ -1,0 +1,36 @@
+[package]
+name = "bmk-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "libFuzzer targets of the kit's parsers (cargo fuzz, nightly). The stable pass runs the same entry points as proptest properties."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bitcoin = { version = "0.32.11", default-features = false, features = ["std"] }
+bmk-core = { path = "../crates/bmk-core" }
+bmk-inputs = { path = "../crates/bmk-inputs" }
+
+[[bin]]
+name = "facts_json"
+path = "fuzz_targets/facts_json.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "inputs"
+path = "fuzz_targets/inputs.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "classify"
+path = "fuzz_targets/classify.rs"
+test = false
+doc = false
+
+[workspace]
