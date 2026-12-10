@@ -233,7 +233,8 @@ fails. Facts that carry records of a chain-wide index are not compared: the refe
 model them.
 
 Properties over generated inputs (`proptest`) cover the parsers and the classifier; the same entry
-points are libFuzzer targets in `fuzz/` (`cargo +nightly fuzz run facts_json`), outside the
+points are libFuzzer targets in `fuzz/` (`cargo +nightly fuzz run facts_json -- -max_total_time=1200`; the
+three ran 20 minutes each on 2026-12-10, with no crash), outside the
 workspace.
 
 ## Layout

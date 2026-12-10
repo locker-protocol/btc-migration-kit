@@ -8,5 +8,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         let _ = bmk_inputs::xpub::parse_xpub(text, Network::Bitcoin, "x");
         let _ = bmk_inputs::addresses::parse_address_list(text, Network::Bitcoin, "a");
         let _ = bmk_inputs::disclosure::parse_signed_message(text, Network::Bitcoin, "m");
+        let _ = bmk_inputs::coldcard::parse_coldcard_export(text, Network::Bitcoin, "c");
+        let _ = bmk_inputs::coldcard_multisig::parse_coldcard_multisig(text, Network::Bitcoin, "s");
     }
 });
