@@ -10,12 +10,12 @@
 //!   script, 20 history, 75 classification and 36 extraction vectors), which is
 //!   not copied here and is read from a path the user gives. At the commit
 //!   checked (`148e96180470a113fe326ba62279c3f39c648874`) the reference
-//!   implementation follows BIP 362 version 0.8.0: its `bip-0362.md` says
-//!   "Version: 0.8.0". Its vectors remain those of 0.8.1, whose changelog
-//!   reads "no test vector changes", but it does not model the 0.8.1
-//!   clarifications, among them that a positive count of confirmed spends
-//!   establishes `EXPOSED_AT_REST` for P2PKH, P2WPKH, P2SH and P2WSH whether or
-//!   not the spend published a key.
+//!   implementation's `bip-0362.md` says "Version: 0.8.0"; its author moved it
+//!   to 0.8.1 (commit `735bb6f`) without changing a rule or a vector, as the
+//!   0.8.1 changelog reads "no test vector changes". Both implementations apply
+//!   the spend-count rule: a positive count of confirmed spends establishes
+//!   `EXPOSED_AT_REST` for P2PKH, P2WPKH, P2SH and P2WSH, whether or not the
+//!   spend published a key.
 //!
 //! The runners perform no I/O.
 

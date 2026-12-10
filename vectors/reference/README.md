@@ -10,6 +10,7 @@ Licence: the repository's `LICENSE`, copied here, offers the work under the BSD 
 at your option, CC0 1.0 Universal, and places the test vectors under CC0 1.0. This copy is used under
 CC0 1.0; the BSD notice is kept with it. Copyright (c) 2026, duncan0k.
 
-At that commit the reference implementation follows BIP 362 version 0.8.0; the 0.8.1 changelog reads
-"no test vector changes". The kit runs these vectors in `cargo test` and in `bmk vectors`, with
+At that commit the reference implementation's `bip-0362.md` says version 0.8.0; its author moved the
+repository to 0.8.1 (commit `735bb6f`, 9 December 2026) without changing a rule or a vector, as the
+0.8.1 changelog reads "no test vector changes". The kit runs these vectors in `cargo test` and in `bmk vectors`, with
 nothing outside this repository.

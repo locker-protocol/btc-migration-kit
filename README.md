@@ -168,11 +168,12 @@ P2WSH output whose witness script was revealed by a P2SH-P2WSH spend of the same
   commit `148e96180470a113fe326ba62279c3f39c648874`: 14 script, 20 history, 75 classification and
   36 extraction vectors, 60 more classification targets inside them) is copied unchanged in
   `vectors/reference/`, with that repository's `LICENSE` and a `SHA256SUMS`; it is used under
-  CC0-1.0, which the licence offers and under which it places the vectors. At that commit the reference implementation follows BIP 362
-  **version 0.8.0** (its `bip-0362.md` says so); its vectors are valid for 0.8.1, whose changelog
-  reads "no test vector changes", but it does not model the 0.8.1 clarifications, among them that a
-  positive count of confirmed spends establishes `EXPOSED_AT_REST` for P2PKH, P2WPKH, P2SH and
-  P2WSH even when the spend published no key.
+  CC0-1.0, which the licence offers and under which it places the vectors. At that commit the reference implementation's
+  `bip-0362.md` says **version 0.8.0**; its author moved the repository to 0.8.1 on 9 December 2026
+  (commit `735bb6f`) without changing a rule or a vector, as the 0.8.1 changelog reads "no test
+  vector changes". Both implementations apply the spend-count rule: a positive count of confirmed
+  spends of outputs with the same `scriptPubKey` establishes `EXPOSED_AT_REST` for a P2PKH, P2WPKH,
+  P2SH or P2WSH output, whether or not the spend published a key.
 * `cargo test` and `bmk vectors` run the embedded reference vectors with nothing outside the
   repository. The one test that reads a file outside it (`bip-0362.md`, from the path in
   `BIP362_TEXT`, to check that the copied text vectors still match it) is marked `#[ignore]` with
