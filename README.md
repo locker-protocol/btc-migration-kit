@@ -250,6 +250,17 @@ workspace.
 * `crates/bmk-cli`: the `bmk` command. It reads and writes files, and opens no connection.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Bitcoin Core REST, index
   tables); the only crate with sockets.
+* `crates/bmk-wasm` and `wasm/`: the classification core (bmk-core, bmk-inputs, bmk-scan) as a
+  WebAssembly module for a browser page: an address list scanned against a facts document, the
+  report byte for byte the one `bmk scan` writes. `node wasm/build.mjs` checks the pinned tools
+  (rustc 1.92.0 with `wasm32-unknown-unknown`, the wasm-bindgen CLI 0.2.130 and wasm-opt 117 of
+  wasm-pack's cache, an LLVM clang with the WebAssembly target for libsecp256k1, built with its
+  small tables), builds with every source root remapped, refuses a module that names a path of the
+  machine, and writes `wasm/pkg/` with `manifest.json` (each artifact's size and SHA-256);
+  `node wasm/build.mjs --check` rebuilds from a copy of the sources in a temporary folder and
+  compares byte for byte; `node --test wasm/module.test.mjs` holds the module to `bmk scan`. The
+  crate is a member of the workspace on purpose: built by a path from outside it, the module would
+  change with the folder it is built in.
 * `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers.
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).

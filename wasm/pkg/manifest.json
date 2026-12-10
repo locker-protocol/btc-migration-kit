@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "crate": "bmk-wasm",
+  "features": [
+    "small-tables"
+  ],
+  "profile": "wasm-release",
+  "tools": {
+    "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+    "wasmBindgen": "wasm-bindgen 0.2.130",
+    "wasmOpt": "wasm-opt version 117 (version_117)",
+    "clang": "Homebrew clang version 23.1.2"
+  },
+  "cargo_lock_sha256": "cbe5ef52d3d76a2e111c124e6ffbfd9bde38ee19642b4e5ce01bf66379a434e5",
+  "artifacts": [
+    {
+      "file": "bmk_wasm_bg.wasm",
+      "bytes": 710315,
+      "sha256": "484a2d50112ffa7cb1599efa4dac9ab5cf9ae5b169751838db26e09c31d34832"
+    },
+    {
+      "file": "bmk_wasm.js",
+      "bytes": 11124,
+      "sha256": "6337562361f997d6f407dfa012dd3c5b2b881a2a6797f271e401779be9ff076c"
+    },
+    {
+      "file": "bmk_wasm.d.ts",
+      "bytes": 2699,
+      "sha256": "8df3a1efd3bb8cc9cfff6fab0a846713214728922c187252816626c3fefc361a"
+    }
+  ]
+}

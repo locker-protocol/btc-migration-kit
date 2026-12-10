@@ -8,6 +8,7 @@ members = [
     "crates/bmk-scan",
     "crates/bmk-cli",
     "crates/bmk-sources",
+    "crates/bmk-wasm",
 ]
 
 [workspace.package]
@@ -38,3 +39,11 @@ unsafe_code = "forbid"
 
 [profile.release]
 codegen-units = 1
+
+# The WebAssembly module of crates/bmk-wasm (wasm/build.mjs): small, one unit, no unwinding. Its own
+# profile, so that the command line keeps the release profile above.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"
