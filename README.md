@@ -1,6 +1,6 @@
 # btc-migration-kit
 
-Working name. An offline exposure scanner for Bitcoin outputs, following
+An offline exposure scanner for Bitcoin outputs, following
 [BIP 362](https://github.com/bitcoin/bips/pull/2294), "Output Public Key Exposure Classification".
 This is version 0.1.0-dev: the offline core (lot M1a), the sources of chain facts (M1b), and the
 Coldcard export, the PDF report and the differential bench (M1c).
