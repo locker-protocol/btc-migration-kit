@@ -2,7 +2,7 @@
 //! the Electrum client's bound on a reply, the RPC client and its cookie, the index tables,
 //! provenance, the shared gap limit.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
@@ -317,6 +317,15 @@ fn fake_rpc(status: u16, body: String) -> (String, std::sync::mpsc::Receiver<Str
             }
             head.push_str(&line);
         }
+        // The request's body is read before the answer: a socket closed with unread data sends a reset (Linux), and
+        // the client could lose the answer (seen on GitHub's runners).
+        let length = head
+            .lines()
+            .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-length")))
+            .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut body = vec![0u8; length];
+        let _ = reader.read_exact(&mut body);
         let _ = tx.send(head);
         let mut w = stream;
         let _ = write!(w, "HTTP/1.0 {status} X\r\nContent-Length: {}\r\n\r\n{body}", body.len());
