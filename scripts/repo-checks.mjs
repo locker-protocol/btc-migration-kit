@@ -59,6 +59,14 @@ export const PEOPLE_DOCS = (file) => ['docs/GUIDE.md', 'SECURITY.md', 'CONTRIBUT
 /** What those documents never claim: a protection against an attacker of the future, or a future-proof state. */
 export const CLAIMS = /post-?quant|quantum-(safe|proof|resistant)|future-proof/i;
 
+/** A field left for the maintainer: nothing of it may remain once the repository is opened. */
+export const PLACEHOLDER = /TO BE FILLED/;
+
+/** The actions a workflow uses that are not pinned to a commit (40 hex digits): a tag can be moved, a commit cannot. */
+export function unpinnedActions(text) {
+    return [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]).filter((ref) => !/@[0-9a-f]{40}$/.test(ref));
+}
+
 /** The steps scripts/ci.sh declares. */
 export function ciSteps(root = ROOT) {
     const m = /^STEPS=\(([^)]*)\)$/m.exec(readFileSync(join(root, 'scripts', 'ci.sh'), 'utf8'));
@@ -84,6 +92,8 @@ export function findings(root = ROOT) {
         if (NAMES.test(text) || NAMES.test(file)) out.push(`neutral: ${file} names a product of the kit's authors`);
         if (TYPOGRAPHY.test(text)) out.push(`texts: ${file} holds an em dash or an emoji`);
         if (PEOPLE_DOCS(file) && CLAIMS.test(text)) out.push(`texts: ${file} claims a protection the levels do not give`);
+        if (PLACEHOLDER.test(text) && file !== 'scripts/repo-checks.mjs' && file !== 'scripts/repo-checks.test.mjs') out.push(`open: ${file} holds a field to fill before the repository is opened`);
+        if (file.startsWith('.github/workflows/')) for (const ref of unpinnedActions(text)) out.push(`ci: ${file} uses ${ref}, which is not pinned to a commit`);
     }
     const script = ciSteps(root);
     const workflow = workflowSteps(readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));

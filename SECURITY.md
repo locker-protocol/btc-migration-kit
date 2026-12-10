@@ -5,10 +5,8 @@
 Please report a vulnerability **privately**, never in a public issue, a pull request or a
 discussion.
 
-* Contact: **[TO BE FILLED BY THE MAINTAINER BEFORE THE REPOSITORY IS OPENED: the private address
-  or channel that receives reports]**
-* Or, once the repository is public, GitHub's private vulnerability reporting on this repository,
-  if the maintainer has turned it on.
+* Contact: GitHub's private vulnerability reporting on this repository: the **Security** tab, then
+  **Report a vulnerability**. Only the maintainers read a report sent this way.
 
 Please include: the version or commit, the command and inputs that show the problem (public data
 only: never send a private key, an extended private key or a recovery phrase, real or not), what

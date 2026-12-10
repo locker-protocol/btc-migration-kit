@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { CLAIMS, NAMES, PEOPLE_DOCS, ROOT, TYPOGRAPHY, anchorOf, brokenLinks, ciSteps, findings, headings, repoFiles, workflowSteps } from './repo-checks.mjs';
+import { CLAIMS, NAMES, PEOPLE_DOCS, PLACEHOLDER, ROOT, TYPOGRAPHY, anchorOf, brokenLinks, ciSteps, findings, headings, repoFiles, unpinnedActions, workflowSteps } from './repo-checks.mjs';
 
 const ci = (...args) => spawnSync('bash', [join(ROOT, 'scripts', 'ci.sh'), ...args], { encoding: 'utf8' });
 const WORKFLOW = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
@@ -23,6 +23,9 @@ test('CASSANT: a link to nothing, a heading that does not exist, a product name,
     assert.ok(TYPOGRAPHY.test(`a${String.fromCodePoint(0x2014)}b`));
     assert.ok(TYPOGRAPHY.test(String.fromCodePoint(0x1f512)));
     for (const claim of ['post-quantum safety', 'Post-Quantique', 'quantum-safe', 'future-proof']) assert.ok(CLAIMS.test(claim), claim);
+    // Before the repository is opened: an action on a tag, or a field left for the maintainer.
+    assert.deepEqual(unpinnedActions('      - uses: actions/checkout@v4\n        uses: a/b@main\n      - uses: c/d@' + 'f'.repeat(40) + '\n'), ['actions/checkout@v4', 'a/b@main']);
+    assert.ok(PLACEHOLDER.test(['**[TO BE', 'FILLED BY THE MAINTAINER'].join(' ')));
     const run = ci('nope');
     assert.equal(run.status, 2);
     assert.match(run.stderr, /no step "nope"/);
@@ -56,5 +59,11 @@ test('DÉRIVÉ: the guide names the modes bmk-facts has, its links resolve to he
     assert.equal(anchorOf('BIP 362 version and test vectors'), 'bip-362-version-and-test-vectors');
     assert.ok(headings(readFileSync(join(ROOT, 'README.md'), 'utf8')).includes('build-and-run'));
     assert.ok(PEOPLE_DOCS('docs/GUIDE.md') && PEOPLE_DOCS('.github/ISSUE_TEMPLATE/bug.yml') && !PEOPLE_DOCS('crates/bmk-core/src/level.rs'));
-    assert.match(readFileSync(join(ROOT, 'SECURITY.md'), 'utf8'), /\*\*\[TO BE FILLED BY THE MAINTAINER/);
+    // Ready to open: reports go through GitHub's private reporting (no personal address in a public file), and every
+    // action of the workflow is pinned to a commit, its tag in a comment.
+    const security = readFileSync(join(ROOT, 'SECURITY.md'), 'utf8');
+    assert.match(security, /private vulnerability reporting on this repository/);
+    assert.ok(!PLACEHOLDER.test(security));
+    assert.deepEqual(unpinnedActions(WORKFLOW), []);
+    assert.ok([...WORKFLOW.matchAll(/uses: \S+@[0-9a-f]{40} # (v\d+)/g)].length >= 2);
 });
