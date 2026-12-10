@@ -324,8 +324,8 @@ fn fake_rpc(status: u16, body: String) -> (String, std::sync::mpsc::Receiver<Str
             .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-length")))
             .and_then(|(_, v)| v.trim().parse::<usize>().ok())
             .unwrap_or(0);
-        let mut body = vec![0u8; length];
-        let _ = reader.read_exact(&mut body);
+        let mut request_body = vec![0u8; length];
+        let _ = reader.read_exact(&mut request_body);
         let _ = tx.send(head);
         let mut w = stream;
         let _ = write!(w, "HTTP/1.0 {status} X\r\nContent-Length: {}\r\n\r\n{body}", body.len());
