@@ -213,10 +213,12 @@ fn derive_examples_are_current_and_scan_as_documented() {
     assert_eq!(report["digest"], json!(bmk_scan::canonical::report_digest(&report)));
 }
 
-fn write_examples_to_tmp() -> (PathBuf, PathBuf) {
+/// The example facts and addresses, written for one test under names of its own: the tests run in parallel, and a
+/// file another test rewrites while this one reads it is read empty or cut.
+fn write_examples_to_tmp(test: &str) -> (PathBuf, PathBuf) {
     let (facts, addresses) = example_files();
-    let f = tmp("facts.json");
-    let a = tmp("addresses.txt");
+    let f = tmp(&format!("{test}-facts.json"));
+    let a = tmp(&format!("{test}-addresses.txt"));
     std::fs::write(&f, facts).unwrap();
     std::fs::write(&a, addresses).unwrap();
     (f, a)
@@ -224,7 +226,7 @@ fn write_examples_to_tmp() -> (PathBuf, PathBuf) {
 
 #[test]
 fn passant_scan_writes_the_report_and_a_summary() {
-    let (f, a) = write_examples_to_tmp();
+    let (f, a) = write_examples_to_tmp("passant_scan_writes_the_report_and_a_summary");
     let out = tmp("passant-report.json");
     let o = bmk(&[
         "scan",
@@ -277,7 +279,7 @@ fn synthetic_vectors(expected: &str) -> Value {
 
 #[test]
 fn cassant_every_refusal_has_its_exit_code_and_repeats_no_secret() {
-    let (f, a) = write_examples_to_tmp();
+    let (f, a) = write_examples_to_tmp("cassant_every_refusal_has_its_exit_code_and_repeats_no_secret");
     let (f, a) = (f.to_str().unwrap().to_string(), a.to_str().unwrap().to_string());
     // Usage: no input, bad network, zero or oversize gap limit, unknown option.
     assert_eq!(code(&bmk(&["scan", "--network", "regtest", "--facts", &f])), 2);
@@ -338,7 +340,7 @@ fn cassant_every_refusal_has_its_exit_code_and_repeats_no_secret() {
 #[test]
 fn cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated() {
     let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let (f, a) = write_examples_to_tmp();
+    let (f, a) = write_examples_to_tmp("cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated");
     let (f, a) = (f.to_str().unwrap().to_string(), a.to_str().unwrap().to_string());
     let seed = tmp("seed.txt");
     std::fs::write(&seed, format!("{phrase}\n")).unwrap();
@@ -389,7 +391,7 @@ fn cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated() {
 
 #[test]
 fn neutre_file_and_standard_output_reports_are_identical() {
-    let (f, a) = write_examples_to_tmp();
+    let (f, a) = write_examples_to_tmp("neutre_file_and_standard_output_reports_are_identical");
     let out = tmp("neutre-report.json");
     let args = ["scan", "--network", "regtest", "--facts", f.to_str().unwrap(), "--addresses", a.to_str().unwrap()];
     let to_stdout = bmk(&args);
@@ -416,7 +418,7 @@ fn inverse_help_and_version_print_no_report() {
 
 #[test]
 fn derive_outputs_of_the_tool_carry_no_word_of_assurance() {
-    let (f, a) = write_examples_to_tmp();
+    let (f, a) = write_examples_to_tmp("derive_outputs_of_the_tool_carry_no_word_of_assurance");
     let o = bmk(&["scan", "--network", "regtest", "--facts", f.to_str().unwrap(), "--addresses", a.to_str().unwrap()]);
     assert_eq!(code(&o), 0);
     let report: Value = serde_json::from_slice(&o.stdout).unwrap();
