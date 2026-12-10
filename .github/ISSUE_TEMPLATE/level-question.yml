@@ -1,0 +1,32 @@
+name: Level question
+description: An output got a level you think BIP 362 does not give it.
+labels: [level]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public data only. If the level hides an exposure the facts show, it may be a vulnerability: see SECURITY.md first.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The output and its level
+      description: The outpoint, the script type, the level and the evidence from the report.
+    validations:
+      required: true
+  - type: textarea
+    id: bip
+    attributes:
+      label: The level you expected, and the sentence of BIP 362 that gives it
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: Facts
+      description: The facts file, or the part of it about this script (transactions, spend counts, history).

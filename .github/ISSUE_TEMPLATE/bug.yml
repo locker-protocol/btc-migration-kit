@@ -1,0 +1,35 @@
+name: Bug
+description: The kit does something it should not, or refuses something it should accept.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public data only. Never paste a private key, an extended private key or a recovery phrase, real or not.
+        A vulnerability goes to SECURITY.md, never here.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The output of `bmk --version`, or the commit you built.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with its options.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Files that reproduce it
+      description: A facts file and an address list (public data) that show the problem, or how to obtain them.

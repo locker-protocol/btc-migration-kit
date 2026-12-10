@@ -1,0 +1,19 @@
+name: Feature
+description: An input format, a source of chain facts, or something the report should say.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need, and why
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: What it would send or read
+      description: Does it contact a server, and what would that server learn? The kit keeps `bmk scan` offline.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead

@@ -1,0 +1,100 @@
+# The kit's continuous integration. Every job runs a step of scripts/ci.sh, the script a person runs
+# on their own machine (scripts/ci.sh with no argument runs them all): the CI adds nothing of its own
+# but the tools it installs.
+#
+# The actions are named by their major version here; before the repository is opened, each one is
+# to be pinned to the full commit of that version.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TOOLCHAIN: 1.92.0
+
+jobs:
+  rust:
+    name: ${{ matrix.step }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        step: [build, test, clippy, fmt]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust ${{ env.RUST_TOOLCHAIN }}
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST_TOOLCHAIN"
+      - run: scripts/ci.sh ${{ matrix.step }}
+
+  deny:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: cargo-deny 0.22.3
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo install cargo-deny --version 0.22.3 --locked
+      - run: scripts/ci.sh deny
+
+  vectors:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The reference implementation of BIP 362, at the commit the kit's vectors come from
+        uses: actions/checkout@v4
+        with:
+          repository: duncan0k/pubkey-exposure-classification
+          ref: 148e96180470a113fe326ba62279c3f39c648874
+          path: reference
+      - name: Rust ${{ env.RUST_TOOLCHAIN }}
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - run: scripts/ci.sh vectors
+        env:
+          KIT_REFERENCE_DIR: ${{ github.workspace }}/reference
+
+  wasm:
+    # The module's bytes depend on the C compiler of libsecp256k1: wasm/build.mjs pins the tools of
+    # wasm/pkg/manifest.json and the check fails loudly if a rebuild differs.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust ${{ env.RUST_TOOLCHAIN }} and its WebAssembly target
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+      - name: The pinned tools of wasm/build.mjs
+        run: |
+          brew install llvm
+          CACHE="$RUNNER_TEMP/wasm-pack-cache"
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked --root "$RUNNER_TEMP/bindgen"
+          mkdir -p "$CACHE/wasm-bindgen-cargo-install-0.2.130"
+          cp "$RUNNER_TEMP/bindgen/bin/wasm-bindgen" "$CACHE/wasm-bindgen-cargo-install-0.2.130/"
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_117/binaryen-version_117-arm64-macos.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          mkdir -p "$CACHE/wasm-opt-version_117/bin"
+          cp "$RUNNER_TEMP/binaryen-version_117/bin/wasm-opt" "$CACHE/wasm-opt-version_117/bin/"
+          cp -R "$RUNNER_TEMP/binaryen-version_117/lib" "$CACHE/wasm-opt-version_117/"
+          echo "WASM_PACK_CACHE=$CACHE" >> "$GITHUB_ENV"
+          echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/ci.sh wasm
+
+  repo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/ci.sh repo

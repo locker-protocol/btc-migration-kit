@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# The kit's continuous integration: one script, run by .github/workflows/ci.yml job by job and by a
+# person on their own machine, so that a pass on either means the same thing.
+#
+#   scripts/ci.sh                 every step, in order, then a summary (exit 1 if any failed)
+#   scripts/ci.sh STEP [STEP...]  only those steps
+#   scripts/ci.sh --list          the steps, one per line, nothing run
+#
+# Steps:
+#   build    cargo build of the workspace, release profile, Cargo.lock as it is (--locked)
+#   test     the workspace's tests, release profile (the embedded BIP 362 and reference vectors among them)
+#   clippy   cargo clippy, every target, warnings refused
+#   fmt      cargo fmt --check
+#   deny     cargo-deny: licences, sources, banned crates, advisories (deny.toml); CARGO_DENY names
+#            the binary if it is not cargo-deny on the PATH
+#   vectors  bmk vectors (the BIP 362 text vectors and the 145 reference vectors), then the
+#            differential bench against the reference implementation of BIP 362, read from the
+#            checkout KIT_REFERENCE_DIR names (github.com/duncan0k/pubkey-exposure-classification);
+#            without it the step fails: a bench not run is not a bench passed
+#   wasm     the WebAssembly module (crates/bmk-wasm): rebuilt from a copy of the sources and
+#            compared byte for byte with wasm/pkg/manifest.json, then its tests
+#            (wasm/build.mjs --check, wasm/module.test.mjs); needs the tools wasm/build.mjs pins
+#            (WASM_PACK_CACHE and LLVM_BIN name where they are)
+#   repo     the repository itself: its documents' links, no product name of its authors, no em dash
+#            or emoji, the workflow running exactly these steps (scripts/repo-checks.mjs and its tests)
+set -u -o pipefail
+
+cd "$(dirname "$0")/.."
+
+STEPS=(build test clippy fmt deny vectors wasm repo)
+
+step_build() { cargo build --locked --release --workspace; }
+step_test() { cargo test --locked --release --workspace --no-fail-fast; }
+step_clippy() { cargo clippy --locked --workspace --all-targets -- -D warnings; }
+step_fmt() { cargo fmt --all --check; }
+step_deny() { "${CARGO_DENY:-cargo-deny}" check; }
+step_vectors() {
+    cargo run --locked --release --quiet --package bmk-cli --bin bmk -- vectors || return 1
+    if [ -z "${KIT_REFERENCE_DIR:-}" ]; then
+        echo "vectors: KIT_REFERENCE_DIR is not set: the differential bench needs a checkout of the reference implementation" >&2
+        return 1
+    fi
+    PYTHONDONTWRITEBYTECODE=1 python3 -I bench/differential/diff.py --reference "$KIT_REFERENCE_DIR" vectors
+}
+step_wasm() { node wasm/build.mjs --check && node --test wasm/module.test.mjs; }
+step_repo() { node scripts/repo-checks.mjs && node --test scripts/repo-checks.test.mjs; }
+
+if [ "${1:-}" = "--list" ]; then
+    printf '%s\n' "${STEPS[@]}"
+    exit 0
+fi
+
+asked=("$@")
+[ ${#asked[@]} -eq 0 ] && asked=("${STEPS[@]}")
+for s in "${asked[@]}"; do
+    case " ${STEPS[*]} " in
+        *" $s "*) ;;
+        *) echo "ci: no step \"$s\" (steps: ${STEPS[*]})" >&2; exit 2 ;;
+    esac
+done
+
+failed=()
+for s in "${asked[@]}"; do
+    echo "== ci: $s"
+    if "step_$s"; then
+        echo "== ci: $s passed"
+    else
+        echo "== ci: $s FAILED"
+        failed+=("$s")
+    fi
+done
+
+if [ ${#failed[@]} -eq 0 ]; then
+    echo "== ci: ${#asked[@]} of ${#asked[@]} steps passed (${asked[*]})"
+    exit 0
+fi
+echo "== ci: ${#failed[@]} of ${#asked[@]} steps failed: ${failed[*]}"
+exit 1
