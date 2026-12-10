@@ -21,6 +21,7 @@ const COLUMNS: usize = 92;
 
 /// Why a report cannot be turned into a PDF.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PdfError(pub String);
 
 impl core::fmt::Display for PdfError {

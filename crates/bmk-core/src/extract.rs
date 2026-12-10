@@ -25,6 +25,7 @@ use crate::script::{decode, pushed_item, pushes, recognize, ScriptType};
 
 /// Evidence one confirmed transaction contributes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Extracted {
     /// x-coordinates of keys published directly (outputs, `scriptSig`, witness),
     /// not counting the keys inside revealed scripts and leaves.
@@ -52,6 +53,7 @@ impl Extracted {
 
 /// Why a transaction cannot be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ExtractError {
     /// The number of prevout scripts differs from the number of inputs.
     PrevoutCount {
@@ -136,6 +138,7 @@ pub enum ScriptPath {
 
 /// What a script-path spend reveals.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ScriptPathReveal {
     /// The revealed leaf.
     pub leaf: RevealedLeaf,

@@ -28,6 +28,7 @@ use crate::InputError;
 
 /// An extended public key the user declares as given to a third party.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DisclosedXpub {
     /// The key.
     pub key: ExtendedKey,
@@ -103,6 +104,7 @@ pub fn xkey_derivable_from<C: Verification>(
 
 /// A published signed message, and the key recovered from it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SignedMessage {
     /// The address the message was signed for.
     pub address: String,

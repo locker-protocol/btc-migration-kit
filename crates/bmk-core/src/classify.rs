@@ -100,6 +100,7 @@ pub enum Evidence {
 
 /// The level of one output and what established it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Classification {
     /// The recognized output type.
     pub script_type: ScriptType,

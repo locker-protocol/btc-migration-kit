@@ -84,10 +84,8 @@ fn run(
     gap_limit: u32,
 ) -> Result<Report, ScanError> {
     let parsed = parse_facts(facts_text).expect("facts");
-    let info = FactsInfo {
-        meta: parsed.meta.clone(),
-        sha256: bmk_core::hashes::sha256(facts_text.as_bytes()).to_lower_hex_string(),
-    };
+    let info =
+        FactsInfo::new(parsed.meta.clone(), bmk_core::hashes::sha256(facts_text.as_bytes()).to_lower_hex_string());
     scan(inputs, declarations, &parsed.index, &info, &ScanOptions::new(Network::Bitcoin, gap_limit))
 }
 
@@ -300,10 +298,9 @@ mod schema {
                 "revealed_leaves": [ { "leaf_version": 192, "script": leaf_script.to_lower_hex_string(), "path": [], "txid": txid(9), "height": 960_002 } ]
             }),
         );
-        let declarations = Declarations {
-            xpubs: vec![parse_disclosed_xpub(BIP84_ZPUB, Network::Bitcoin, "d").unwrap()],
-            signed_messages: vec![super::signed_message_attribute::message_for(5).signed_messages.remove(0)],
-        };
+        let mut declarations = Declarations::default();
+        declarations.xpubs.push(parse_disclosed_xpub(BIP84_ZPUB, Network::Bitcoin, "d").unwrap());
+        declarations.signed_messages.push(super::signed_message_attribute::message_for(5).signed_messages.remove(0));
         let inputs = [xpub_input(), scripts_input(&extra)];
         let a = run(&inputs, &declarations, &complete, 20).unwrap();
         let b = run(&inputs, &declarations, &standard_facts(&w, "partial"), 20).unwrap();
@@ -538,7 +535,7 @@ mod gap_limit {
         let w = wallet();
         let text = facts("complete", vec![utxo(1, &w.receive[3], 1, 1)], json!({}));
         let parsed = parse_facts(&text).unwrap();
-        let info = FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+        let info = FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
         let facts = EverythingUsed(parsed.index);
         let mut options = ScanOptions::new(Network::Bitcoin, 20);
         options.max_derivation_index = 30;
@@ -588,7 +585,9 @@ mod declared_xpub_attribute {
     use super::*;
 
     fn declared(key: &str) -> Declarations {
-        Declarations { xpubs: vec![parse_disclosed_xpub(key, Network::Bitcoin, "d").unwrap()], signed_messages: vec![] }
+        let mut d = Declarations::default();
+        d.xpubs.push(parse_disclosed_xpub(key, Network::Bitcoin, "d").unwrap());
+        d
     }
 
     fn marked(o: &bmk_scan::report::OutputReport) -> bool {
@@ -720,10 +719,9 @@ mod signed_message_attribute {
             Address::p2pkh(public(n), Network::Bitcoin),
             STANDARD.encode(sig)
         );
-        Declarations {
-            xpubs: vec![],
-            signed_messages: vec![parse_signed_message(&armored, Network::Bitcoin, "m").unwrap()],
-        }
+        let mut d = Declarations::default();
+        d.signed_messages.push(parse_signed_message(&armored, Network::Bitcoin, "m").unwrap());
+        d
     }
 
     fn list_input(addresses: &[String]) -> ScanInput {

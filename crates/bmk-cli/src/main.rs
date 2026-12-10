@@ -28,7 +28,7 @@ use bitcoin::Network;
 use bmk_core::facts_json::{parse_facts, parse_network};
 use bmk_core::vectors::{run_reference_vectors, run_text_vectors};
 use bmk_inputs::addresses::parse_address_list;
-use bmk_inputs::descriptors::{parse_descriptor, parse_descriptor_file_noting};
+use bmk_inputs::descriptors::{parse_descriptor, parse_descriptor_file_noting, resolve_cosigner_sections};
 use bmk_inputs::disclosure::{parse_disclosed_xpub, parse_signed_message};
 use bmk_inputs::secrets::{arguments_hold_secret, find_secret};
 use bmk_inputs::xpub::parse_xpub;
@@ -222,11 +222,21 @@ fn run_scan(args: ScanArgs) -> Result<(), Failure> {
         let parsed = parse_descriptor(d, network, &label).map_err(input_error)?;
         inputs.push(ScanInput::Descriptor { parsed });
     }
-    for path in &args.descriptor_files {
-        let label = format!("descriptor file {}", inputs.len() + 1);
+    // Descriptor files are read together: a Coldcard multisig setup file covers the multisig
+    // sections of a Coldcard export given with it, and must agree with them.
+    let mut files = Vec::new();
+    let mut labels = Vec::new();
+    let mut digests = Vec::new();
+    for (k, path) in args.descriptor_files.iter().enumerate() {
+        let label = format!("descriptor file {}", inputs.len() + k + 1);
         let (text, file_sha256) = read_text(path, MAX_LIST_BYTES, "descriptor file", EXIT_INPUT)?;
-        let (parsed, left_out) = parse_descriptor_file_noting(&text, network, &label).map_err(input_error)?;
-        inputs.push(ScanInput::DescriptorFile { parsed, file_sha256, left_out });
+        files.push(parse_descriptor_file_noting(&text, network, &label).map_err(input_error)?);
+        labels.push(label);
+        digests.push(file_sha256);
+    }
+    let uncovered = resolve_cosigner_sections(&files, &labels).map_err(input_error)?;
+    for ((file, file_sha256), left_out) in files.into_iter().zip(digests).zip(uncovered) {
+        inputs.push(ScanInput::DescriptorFile { parsed: file.descriptors, file_sha256, left_out });
     }
     for x in &args.xpubs {
         let label = format!("extended public key {}", inputs.len() + 1);
@@ -256,12 +266,14 @@ fn run_scan(args: ScanArgs) -> Result<(), Failure> {
     let sha256 = bmk_core::hashes::sha256(&bytes).to_lower_hex_string();
     let text = String::from_utf8(bytes).map_err(|_| fail(EXIT_FACTS, "the facts file is not UTF-8 text"))?;
     let parsed = parse_facts(&text).map_err(|e| fail(EXIT_FACTS, format!("facts refused: {e}")))?;
-    let info = FactsInfo { meta: parsed.meta.clone(), sha256 };
+    let info = FactsInfo::new(parsed.meta.clone(), sha256);
     let options = ScanOptions::new(network, args.gap_limit);
     let report = scan(&inputs, &declarations, &parsed.index, &info, &options).map_err(|e| match e {
         bmk_scan::ScanError::NetworkMismatch { .. } => fail(EXIT_FACTS, format!("facts refused: {e}")),
         bmk_scan::ScanError::GapLimitZero | bmk_scan::ScanError::GapLimitTooLarge => fail(EXIT_USAGE, e.to_string()),
         bmk_scan::ScanError::Input(e) => input_error(e),
+        // ScanError is non-exhaustive: a refusal this version does not know is an internal error.
+        other => fail(EXIT_INTERNAL, other.to_string()),
     })?;
 
     let json = report.to_json_pretty();

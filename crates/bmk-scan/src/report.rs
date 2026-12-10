@@ -28,6 +28,7 @@ pub const NOTICE: &str = concat!(
 
 /// The tool that wrote the report.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToolInfo {
     /// Tool name.
     pub name: String,
@@ -37,6 +38,7 @@ pub struct ToolInfo {
 
 /// The standards the levels follow.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StandardInfo {
     /// BIP 362 draft version.
     pub bip362: String,
@@ -48,6 +50,7 @@ pub struct StandardInfo {
 
 /// A block, by height and hash.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TipReport {
     /// Height.
     pub height: u32,
@@ -57,6 +60,7 @@ pub struct TipReport {
 
 /// Entry counts of the facts document.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FactsCountsReport {
     /// Unspent outputs listed.
     pub utxos: u64,
@@ -78,6 +82,7 @@ pub struct FactsCountsReport {
 
 /// What the report was computed from.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FactsReport {
     /// Facts document format.
     pub format: String,
@@ -100,6 +105,7 @@ pub struct FactsReport {
 /// One scan input.
 /// The facts' `provenance` member, copied.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ProvenanceReport {
     /// `light`, `full` or `tables`.
     pub mode: String,
@@ -122,6 +128,7 @@ pub struct ProvenanceReport {
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct InputReport {
     /// `descriptor`, `descriptor_file`, `xpub` or `address_list`.
     pub kind: String,
@@ -142,6 +149,7 @@ pub struct InputReport {
 
 /// A declared off-chain disclosure.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DeclarationReport {
     /// `extended_public_key` or `signed_message`.
     pub via: String,
@@ -153,6 +161,7 @@ pub struct DeclarationReport {
 
 /// Count and value of a set of outputs.
 #[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Totals {
     /// Number of outputs.
     pub outputs: u64,
@@ -162,6 +171,7 @@ pub struct Totals {
 
 /// Count, value and action of the outputs at one level.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LevelTotals {
     /// Number of outputs.
     pub outputs: u64,
@@ -173,6 +183,7 @@ pub struct LevelTotals {
 
 /// Totals.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Summary {
     /// Per level, all four always present.
     pub by_level: BTreeMap<String, LevelTotals>,
@@ -187,6 +198,7 @@ pub struct Summary {
 /// The evidence that established a level.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "rule", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EvidenceReport {
     /// The `scriptPubKey` contains a valid public key; `txid` and `height` are
     /// those of the transaction that created the output.
@@ -276,6 +288,7 @@ pub enum EvidenceReport {
 /// An attribute of an output. Attributes never change the level.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum AttributeReport {
     /// A witness version 2, 32-byte output while BIP 360 is not active.
     P2mrPreActivation {
@@ -297,6 +310,7 @@ pub enum AttributeReport {
 
 /// Which input produced an output's script.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SourceReport {
     /// Index into `inputs`.
     pub input: u64,
@@ -306,6 +320,7 @@ pub struct SourceReport {
 
 /// One unspent output.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OutputReport {
     /// `<txid>:<vout>`.
     pub outpoint: String,
@@ -333,6 +348,7 @@ pub struct OutputReport {
 
 /// The report.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Report {
     /// `exposure-report/1`.
     pub format: String,

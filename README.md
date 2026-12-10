@@ -10,10 +10,14 @@ Coldcard export, the PDF report and the differential bench (M1c).
 * Reads public wallet data: output descriptors (BIP 380 to 386, multipath `<0;1>` included, and
   the top-level `addr()`, `raw()` (BIP 385), `combo()` (BIP 384) and `rawtr()` (BIP 394) that
   watch-only and migrated wallets hold), extended public keys (BIP 32, or SLIP-132 `ypub`, `zpub`
-  and their testnet forms), address lists, Bitcoin Core `listdescriptors` exports, and the Coldcard
-  generic export (its `bip44`, `bip49`, `bip84` and `bip86` sections, each checked against the
-  first address the export states; `bip48` multisig sections are left aside). Ranged descriptors
-  are derived up to a gap limit.
+  and their testnet forms), address lists, Bitcoin Core `listdescriptors` exports, the Coldcard
+  generic export, and the Coldcard multisig setup file. From the generic export, each single-key
+  section (`bip44`, `bip49`, `bip84`, `bip86`) is checked against what it states (its key's
+  fingerprint, its `desc`, its first address); its multisig sections (`bip45`, `bip48_1`,
+  `bip48_2`) give only the device's cosigner key, so a multisig setup file given with it supplies
+  the wallet (a `sortedmulti` descriptor, checked against its policy, format and paths) and must
+  list that same key for the device, or the input is refused; without one, the report warns that
+  the section was not scanned. Ranged descriptors are derived up to a gap limit.
 * Reads the chain facts from a JSON file that states the tip it was read at
   ([docs/FACTS-FORMAT.md](docs/FACTS-FORMAT.md)).
 * Gives each unspent output one of the four BIP 362 levels, with the action key of BIP 362
@@ -86,7 +90,8 @@ bmk scan --network bitcoin --facts facts.json --xpub zpub... --gap-limit 20
 bmk scan --network bitcoin --facts facts.json --descriptor-file listdescriptors.json
 bmk scan --network bitcoin --facts facts.json --xpub xpub... \
     --disclosed-xpub xpub... --signed-message message.txt
-bmk scan --network bitcoin --facts facts.json --descriptor-file coldcard-export.json
+bmk scan --network bitcoin --facts facts.json --descriptor-file coldcard-export.json \
+    --descriptor-file coldcard-multisig.txt
 bmk report-pdf --report report.json --out report.pdf
 bmk vectors                                   # BIP 362 text vectors and the 145 reference vectors
 ```
@@ -248,7 +253,8 @@ workspace.
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).
 * `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),
-  `examples/`, `docs/`.
+  `examples/`, `docs/` (`API-STABILITY.md`: which public types may grow without a breaking release,
+  and why the others may not).
 
 ## Licence
 

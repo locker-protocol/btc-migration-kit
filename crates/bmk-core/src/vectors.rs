@@ -79,6 +79,7 @@ fn empty_index(history: History, bip360_active: bool) -> EvidenceIndex {
 
 /// Outcome of a vector run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VectorRun {
     /// Script vectors run.
     pub script: usize,
@@ -298,6 +299,7 @@ fn check_appendix_row(run: &mut VectorRun, level: &str, action: &str) {
 
 /// A history condition of the BIP document's table, which carries no data.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct HistoryCondition {
     /// `history-NN`.
     pub id: String,

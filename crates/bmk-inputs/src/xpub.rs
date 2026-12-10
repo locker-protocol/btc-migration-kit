@@ -23,6 +23,7 @@ use crate::InputError;
 
 /// The script types a SLIP-132 version implies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum XpubKind {
     /// Plain BIP 32 version: every single-key type.
     AnySingleKey,
@@ -49,6 +50,7 @@ const VERSIONS: [([u8; 4], NetworkKind, XpubKind); 10] = [
 
 /// An extended public key with its optional `[fingerprint/path]` origin.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ExtendedKey {
     /// The key, in standard BIP 32 form.
     pub xpub: Xpub,
@@ -118,6 +120,7 @@ pub fn parse_extended_key(text: &str, network: Network, label: &str) -> Result<E
 
 /// The descriptors an extended public key stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct XpubInput {
     /// The key.
     pub key: ExtendedKey,

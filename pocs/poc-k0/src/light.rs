@@ -266,10 +266,7 @@ pub fn light_scan(
 
     // From here on, the kit's own code: parser, scan, report.
     let parsed = parse_facts(&facts_text).map_err(|e| format!("the kit refused the facts: {e}"))?;
-    let info = FactsInfo {
-        meta: parsed.meta.clone(),
-        sha256: bmk_core::hashes::sha256(facts_text.as_bytes()).to_lower_hex_string(),
-    };
+    let info = FactsInfo::new(parsed.meta.clone(), bmk_core::hashes::sha256(facts_text.as_bytes()).to_lower_hex_string());
     let inputs = vec![ScanInput::Addresses { entries: entries.clone(), file_sha256 }];
     let mut report = scan(&inputs, &Declarations::default(), &parsed.index, &info, &ScanOptions::new(network, 20))
         .map_err(|e| format!("scan: {e}"))?;

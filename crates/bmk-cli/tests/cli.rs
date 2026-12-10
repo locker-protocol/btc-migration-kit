@@ -467,45 +467,136 @@ fn passant_report_pdf_writes_the_pdf_of_a_report_and_cassant_refuses_an_edited_o
     assert!(stderr(&o).contains("digest"), "{}", stderr(&o));
 }
 
-#[test]
-fn passant_a_coldcard_export_is_scanned_and_its_left_out_multisig_section_is_named_in_a_warning() {
-    // The BIP 84 test vector account ("abandon ... about"), as a Coldcard generic export with a
-    // multisig section; one unspent output on its first receive address.
-    let zpub = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+/// Account keys of three masters (the "abandon ... about" phrase and two more), at `path`.
+fn coldcard_keys(path: &str) -> Vec<(String, bitcoin::bip32::Xpub)> {
+    use bitcoin::bip32::{DerivationPath, Xpriv, Xpub};
+    use bitcoin::hex::FromHex;
+    let abandon = Vec::<u8>::from_hex("5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc19a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4").unwrap();
+    let secp = Secp256k1::new();
+    [abandon, vec![0x11; 32], vec![0x22; 32]]
+        .iter()
+        .map(|seed| {
+            let m = Xpriv::new_master(Network::Bitcoin, seed).unwrap();
+            let fp = Xpub::from_priv(&secp, &m).fingerprint().to_string().to_uppercase();
+            let x = Xpub::from_priv(&secp, &m.derive_priv(&secp, &DerivationPath::from_str(path).unwrap()).unwrap());
+            (fp, x)
+        })
+        .collect()
+}
+
+/// The Coldcard generic export of the "abandon" device (bip84 and bip48_2 sections, as the
+/// firmware writes them), a 2-of-3 P2WSH setup file whose first key is `device_key`, and the first
+/// receive addresses of the bip84 account and of the wallet (the latter built by hand: sorted keys
+/// in a CHECKMULTISIG script, P2WSH).
+fn coldcard_files(device_key: &bitcoin::bip32::Xpub) -> (Value, String, String, String) {
+    use bitcoin::bip32::DerivationPath;
+    let secp = Secp256k1::new();
+    let acct84 = &coldcard_keys("m/84h/0h/0h")[0].1;
+    let ms = coldcard_keys("m/48h/0h/0h/2h");
     let first = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
     let export = json!({
         "chain": "BTC", "xfp": "73C5DA0A", "account": 0,
-        "bip84": {"name": "p2wpkh", "deriv": "m/84'/0'/0'", "xfp": "73C5DA0A", "xpub": zpub, "first": first},
-        "bip48_2": {"name": "p2wsh", "deriv": "m/48'/0'/0'/2'", "xpub": zpub}
+        "bip84": {"name": "p2wpkh", "deriv": "m/84h/0h/0h", "xfp": acct84.fingerprint().to_string().to_uppercase(),
+                  "xpub": acct84.to_string(), "first": first},
+        "bip48_2": {"name": "p2wsh", "deriv": "m/48h/0h/0h/2h", "xfp": ms[0].1.fingerprint().to_string().to_uppercase(),
+                    "xpub": ms[0].1.to_string(),
+                    "desc": format!("wsh(sortedmulti(M,[73c5da0a/48h/0h/0h/2h]{}/0/*,...))", ms[0].1)},
     });
-    let script = Address::from_str(first).expect("address").assume_checked().script_pubkey();
+    let mut setup = String::from("# Coldcard Multisig setup file (created on 73C5DA0A)\n#\nName: Vault\nPolicy: 2 of 3\nFormat: P2WSH\n\nDerivation: m/48'/0'/0'/2'\n\n");
+    let keys: Vec<(String, bitcoin::bip32::Xpub)> =
+        ms.iter().enumerate().map(|(i, (fp, x))| (fp.clone(), if i == 0 { *device_key } else { *x })).collect();
+    for (fp, x) in &keys {
+        setup.push_str(&format!("{fp}: {x}\n"));
+    }
+    let mut pks: Vec<PublicKey> = keys
+        .iter()
+        .map(|(_, x)| {
+            PublicKey::new(x.derive_pub(&secp, &DerivationPath::from_str("m/0/0").unwrap()).unwrap().public_key)
+        })
+        .collect();
+    pks.sort_by_key(|k| k.to_bytes());
+    let mut b = bitcoin::script::Builder::new().push_int(2);
+    for k in &pks {
+        b = b.push_key(k);
+    }
+    let script = b.push_int(3).push_opcode(bitcoin::opcodes::all::OP_CHECKMULTISIG).into_script();
+    (export, setup, first.to_string(), Address::p2wsh(&script, Network::Bitcoin).to_string())
+}
+
+fn scan_coldcard(name: &str, export: &Value, setup: Option<&str>, addresses: &[&str]) -> Output {
+    let utxos: Vec<Value> = addresses
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let spk = Address::from_str(a).unwrap().assume_checked().script_pubkey();
+            json!({"outpoint": format!("{}:0", format!("{:02x}", i + 1).repeat(32)), "script_pubkey": spk.to_hex_string(),
+                   "value_sats": 50000, "height": 899000})
+        })
+        .collect();
     let facts = json!({
         "format": "chain-facts/1", "network": "bitcoin",
-        "tip": {"height": 900000, "hash": "00".repeat(32)}, "history": "partial", "bip360_active": false,
-        "utxos": [{"outpoint": format!("{}:0", "ab".repeat(32)), "script_pubkey": script.to_hex_string(),
-                   "value_sats": 50000, "height": 899000}],
+        "tip": {"height": 900000, "hash": "00".repeat(32)}, "history": "partial", "bip360_active": false, "utxos": utxos,
     });
-    let export_path = tmp("coldcard-export.json");
-    let facts_path = tmp("coldcard-facts.json");
+    let export_path = tmp(&format!("{name}-export.json"));
+    let facts_path = tmp(&format!("{name}-facts.json"));
     std::fs::write(&export_path, export.to_string()).unwrap();
     std::fs::write(&facts_path, facts.to_string()).unwrap();
-    let o = bmk(&[
-        "scan",
-        "--network",
-        "bitcoin",
-        "--facts",
-        facts_path.to_str().unwrap(),
-        "--descriptor-file",
-        export_path.to_str().unwrap(),
-    ]);
+    let mut args = vec![
+        "scan".to_string(),
+        "--network".into(),
+        "bitcoin".into(),
+        "--facts".into(),
+        facts_path.to_str().unwrap().into(),
+        "--descriptor-file".into(),
+        export_path.to_str().unwrap().into(),
+    ];
+    if let Some(text) = setup {
+        let setup_path = tmp(&format!("{name}-setup.txt"));
+        std::fs::write(&setup_path, text).unwrap();
+        args.extend(["--descriptor-file".to_string(), setup_path.to_str().unwrap().to_string()]);
+    }
+    bmk(&args.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+#[test]
+fn passant_a_coldcard_export_and_its_multisig_setup_file_are_scanned_together() {
+    let device = coldcard_keys("m/48h/0h/0h/2h")[0].1;
+    let (export, setup, first, wallet_first) = coldcard_files(&device);
+    let o = scan_coldcard("cc-both", &export, Some(&setup), &[&first, &wallet_first]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let report: Value = serde_json::from_slice(&o.stdout).expect("report");
-    assert_eq!(report["outputs"].as_array().expect("outputs").len(), 1);
-    assert_eq!(report["outputs"][0]["address"], first);
+    let addresses: Vec<&str> =
+        report["outputs"].as_array().unwrap().iter().map(|o| o["address"].as_str().unwrap()).collect();
+    assert!(addresses.contains(&first.as_str()) && addresses.contains(&wallet_first.as_str()), "{addresses:?}");
+    let warnings = report["warnings"].as_array().expect("warnings");
+    assert!(!warnings.iter().any(|w| w.as_str().is_some_and(|w| w.contains("bip48_2"))), "{warnings:?}");
+}
+
+#[test]
+fn inverse_without_its_setup_file_the_export_s_multisig_section_is_named_in_a_warning() {
+    let device = coldcard_keys("m/48h/0h/0h/2h")[0].1;
+    let (export, _, first, wallet_first) = coldcard_files(&device);
+    let o = scan_coldcard("cc-alone", &export, None, &[&first, &wallet_first]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let report: Value = serde_json::from_slice(&o.stdout).expect("report");
+    assert_eq!(report["outputs"].as_array().expect("outputs").len(), 1, "the wallet's output is not the export's");
+    assert_eq!(report["outputs"][0]["address"], first.as_str());
     assert_eq!(report["inputs"][0]["key_fingerprints"], json!(["73c5da0a"]));
     let warnings = report["warnings"].as_array().expect("warnings");
     assert!(
-        warnings.iter().any(|w| w.as_str().is_some_and(|w| w.contains("bip48_2") && w.contains("not scanned"))),
+        warnings.iter().any(|w| w
+            .as_str()
+            .is_some_and(|w| w.contains("bip48_2") && w.contains("not scanned") && w.contains("multisig setup file"))),
         "{warnings:?}"
     );
+}
+
+#[test]
+fn cassant_a_setup_file_that_gives_the_device_another_key_is_refused_with_exit_3() {
+    let stranger = coldcard_keys("m/48h/0h/1h/2h")[1].1;
+    let (export, setup, first, _) = coldcard_files(&stranger);
+    let o = scan_coldcard("cc-contradiction", &export, Some(&setup), &[&first]);
+    assert_eq!(code(&o), 3, "{}", stderr(&o));
+    assert!(stderr(&o).contains("contradict"), "{}", stderr(&o));
+    assert!(!stderr(&o).contains("xpub6"), "no key is repeated");
 }

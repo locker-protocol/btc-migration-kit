@@ -26,7 +26,9 @@ use std::time::Duration;
 use bitcoin::{BlockHash, Network};
 use bmk_core::facts_json::{parse_facts, parse_network};
 use bmk_inputs::addresses::parse_address_list;
-use bmk_inputs::descriptors::{parse_descriptor, parse_descriptor_file_noting, ParsedDescriptor};
+use bmk_inputs::descriptors::{
+    parse_descriptor, parse_descriptor_file_noting, resolve_cosigner_sections, ParsedDescriptor,
+};
 use bmk_inputs::xpub::parse_xpub;
 use bmk_sources::tables::{lookup_kind, IndexTables};
 use bmk_sources::{electrum, full, index, light, network_of_chain, rest, rpc, utxoset, Provenance, Reach};
@@ -124,18 +126,23 @@ fn wallet(a: &Args, network: Network) -> Result<Vec<ParsedDescriptor>, Failure> 
     for (i, d) in a.all("descriptor").iter().enumerate() {
         out.push(parse_descriptor(d, network, &format!("descriptor {}", i + 1)).map_err(|e| input(e.to_string()))?);
     }
+    let mut files = Vec::new();
+    let mut labels = Vec::new();
     for (i, f) in a.all("descriptor-file").iter().enumerate() {
         let text = read_text(f, MAX_LIST_BYTES, "descriptor file")?;
         let label = format!("descriptor file {}", i + 1);
-        let (parsed, left_out) =
-            parse_descriptor_file_noting(&text, network, &label).map_err(|e| input(e.to_string()))?;
+        files.push(parse_descriptor_file_noting(&text, network, &label).map_err(|e| input(e.to_string()))?);
+        labels.push(label);
+    }
+    let uncovered = resolve_cosigner_sections(&files, &labels).map_err(|e| input(e.to_string()))?;
+    for ((file, label), left_out) in files.into_iter().zip(&labels).zip(uncovered) {
         if !left_out.is_empty() {
             eprintln!(
-                "{label}: the multisig section(s) {} of the Coldcard export were not read; give the multisig wallet's descriptor",
+                "{label}: the multisig section(s) {} of the Coldcard export were not read: give the wallet's Coldcard multisig setup file or its descriptor",
                 left_out.join(", ")
             );
         }
-        out.extend(parsed);
+        out.extend(file.descriptors);
     }
     for (i, x) in a.all("xpub").iter().enumerate() {
         let p = parse_xpub(x, network, &format!("extended public key {}", i + 1)).map_err(|e| input(e.to_string()))?;

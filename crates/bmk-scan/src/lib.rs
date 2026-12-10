@@ -47,6 +47,7 @@ pub const MAX_GAP_LIMIT: u32 = 100_000;
 
 /// One scan input, already parsed.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum ScanInput {
     /// One output descriptor.
     Descriptor {
@@ -59,7 +60,8 @@ pub enum ScanInput {
         parsed: Vec<ParsedDescriptor>,
         /// SHA-256 of the file.
         file_sha256: String,
-        /// Sections of a Coldcard export left out (multisig cosigner keys): the report warns.
+        /// Multisig sections of a Coldcard export that no multisig setup file given with it covers
+        /// (cosigner keys alone): the report warns.
         left_out: Vec<String>,
     },
     /// An extended public key and the descriptors it stands for.
@@ -78,6 +80,7 @@ pub enum ScanInput {
 
 /// Declared off-chain disclosures.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Declarations {
     /// Extended public keys given to third parties.
     pub xpubs: Vec<DisclosedXpub>,
@@ -87,6 +90,7 @@ pub struct Declarations {
 
 /// Scan settings.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct ScanOptions {
     /// The network the inputs and facts must belong to.
     pub network: Network,
@@ -108,6 +112,7 @@ impl ScanOptions {
 
 /// The facts document as the report describes it.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct FactsInfo {
     /// What the document says about itself.
     pub meta: FactsMeta,
@@ -115,8 +120,16 @@ pub struct FactsInfo {
     pub sha256: String,
 }
 
+impl FactsInfo {
+    /// The facts document `meta`, whose bytes have the SHA-256 `sha256` (hex).
+    pub fn new(meta: FactsMeta, sha256: impl Into<String>) -> Self {
+        FactsInfo { meta, sha256: sha256.into() }
+    }
+}
+
 /// Why a scan cannot run.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScanError {
     /// The facts describe another network.
     NetworkMismatch {
@@ -406,7 +419,7 @@ pub fn scan(
                 if !left_out.is_empty() {
                     deriving.warnings.insert(format!(
                         "{label}: the multisig section(s) {} of the Coldcard export name one cosigner's key, not a \
-                         wallet, and were not scanned; give the multisig wallet's descriptor",
+                         wallet, and were not scanned; give the wallet's Coldcard multisig setup file or its descriptor",
                         left_out.join(", ")
                     ));
                 }

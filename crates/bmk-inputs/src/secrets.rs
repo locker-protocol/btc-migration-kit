@@ -25,6 +25,7 @@ pub const PHRASE_WORDS: usize = 12;
 
 /// A secret found in an input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Secret {
     /// An extended private key or a WIF private key.
     PrivateKey,

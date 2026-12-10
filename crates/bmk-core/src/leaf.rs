@@ -25,6 +25,7 @@ pub struct RevealedLeaf {
 
 /// Why a leaf cannot be built.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LeafError {
     /// The leaf version has its lowest bit set.
     OddLeafVersion(u8),

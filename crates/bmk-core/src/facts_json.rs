@@ -95,6 +95,7 @@ struct ProvenanceDoc {
 /// Where a facts document says its facts come from (the `provenance` member, written by the
 /// sources of `bmk-facts`).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Provenance {
     /// `light`, `full` or `tables`.
     pub mode: String,
@@ -202,6 +203,7 @@ struct TxDoc {
 /// (for example `transactions[2].txid`), or gives a line and column when the
 /// problem has no member to name.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FactsError {
     /// Where the problem is.
     pub at: String,
@@ -415,6 +417,7 @@ fn explain(text: &str, error: &serde_json::Error) -> FactsError {
 
 /// Counts of what a facts document contains.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FactsCounts {
     /// Unspent outputs listed.
     pub utxos: usize,
@@ -436,6 +439,7 @@ pub struct FactsCounts {
 
 /// What a facts document says about itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FactsMeta {
     /// The `format` field.
     pub format: String,
@@ -457,6 +461,7 @@ pub struct FactsMeta {
 
 /// A parsed facts document.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ParsedFacts {
     /// The facts, ready for the classifier.
     pub index: EvidenceIndex,

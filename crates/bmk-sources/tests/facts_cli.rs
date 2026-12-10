@@ -108,7 +108,7 @@ fn passant_a_record_of_the_index_reaches_the_facts_and_the_scan_finds_the_output
     let parsed = parse_facts(&text).expect("the kit's parser reads what bmk-facts wrote");
     let address = Address::from_script(&script, Network::Regtest).expect("address");
     let desc = parse_descriptor(&format!("addr({address})"), Network::Regtest, "a").expect("descriptor");
-    let info = bmk_scan::FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+    let info = bmk_scan::FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
     let report = bmk_scan::scan(
         &[bmk_scan::ScanInput::Descriptor { parsed: desc }],
         &bmk_scan::Declarations::default(),
@@ -176,7 +176,7 @@ fn inverse_an_output_the_tables_do_not_hold_gets_no_record_and_stays_undetermine
     let parsed = parse_facts(&std::fs::read_to_string(&out).expect("read")).expect("facts");
     let address = Address::from_script(&other, Network::Regtest).expect("address");
     let desc = parse_descriptor(&format!("addr({address})"), Network::Regtest, "a").expect("descriptor");
-    let info = bmk_scan::FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+    let info = bmk_scan::FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
     let report = bmk_scan::scan(
         &[bmk_scan::ScanInput::Descriptor { parsed: desc }],
         &bmk_scan::Declarations::default(),

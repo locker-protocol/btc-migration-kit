@@ -288,7 +288,7 @@ fn derive_the_gap_limit_of_a_source_stops_where_the_scan_s_stops() {
         "scripts": [{"script_pubkey": target.to_hex_string(), "tx_count": 1}],
     });
     let parsed = parse_facts(&facts.to_string()).expect("facts");
-    let info = bmk_scan::FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+    let info = bmk_scan::FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
     let report = bmk_scan::scan(
         &[bmk_scan::ScanInput::Descriptor { parsed: d }],
         &bmk_scan::Declarations::default(),

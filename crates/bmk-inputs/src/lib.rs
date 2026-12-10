@@ -14,6 +14,7 @@
 
 pub mod addresses;
 pub mod coldcard;
+pub mod coldcard_multisig;
 pub mod descriptors;
 pub mod disclosure;
 pub mod secrets;
@@ -25,6 +26,7 @@ use core::fmt;
 /// `descriptor 2` or `address file line 7`); the input's own text is never
 /// repeated, since it may be a mistyped secret.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct InputError {
     /// Which input.
     pub input: String,

@@ -49,7 +49,7 @@ fn provenance(remote: bool) -> Value {
 
 fn report_of(v: &Value) -> Report {
     let parsed = parse_facts(&v.to_string()).expect("facts");
-    let info = FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+    let info = FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
     let entries = parse_address_list(&address().to_string(), Network::Regtest, "address list 1").expect("addresses");
     scan(
         &[ScanInput::Addresses { entries, file_sha256: "00".repeat(32) }],

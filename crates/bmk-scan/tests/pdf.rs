@@ -22,7 +22,7 @@ fn report(outputs: usize) -> Value {
         "history": "complete", "bip360_active": false, "source": "test (parenthesis) and \\ backslash, caf\u{e9}", "utxos": utxos,
     });
     let parsed = parse_facts(&facts.to_string()).expect("facts");
-    let info = FactsInfo { meta: parsed.meta.clone(), sha256: "00".repeat(32) };
+    let info = FactsInfo::new(parsed.meta.clone(), "00".repeat(32));
     let entries = parse_address_list(&addr.to_string(), Network::Regtest, "address list 1").expect("addresses");
     scan(
         &[ScanInput::Addresses { entries, file_sha256: "00".repeat(32) }],

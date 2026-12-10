@@ -36,6 +36,7 @@ use crate::InputError;
 
 /// What one derivation path of a descriptor computes.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SingleForm {
     /// A descriptor the `miniscript` crate reads, with one derivation path per key.
     Miniscript(Descriptor<DescriptorPublicKey>),
@@ -48,6 +49,7 @@ pub enum SingleForm {
 /// A descriptor with one derivation path per key (multipath `<a;b>` keys are
 /// split into one single descriptor per path).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SingleDescriptor {
     /// What it computes.
     pub form: SingleForm,
@@ -86,6 +88,7 @@ impl SingleDescriptor {
 
 /// A parsed descriptor input.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ParsedDescriptor {
     /// The descriptor checksum (BIP 380) of its public form.
     pub checksum: String,
@@ -308,19 +311,27 @@ pub fn parse_descriptor(text: &str, network: Network, label: &str) -> Result<Par
 
 /// Parses a file of descriptors: Bitcoin Core's `listdescriptors` output (a
 /// JSON object with a `descriptors` array whose items carry `desc`), a Coldcard
-/// generic JSON export (see [`crate::coldcard`]), or plain text with one
-/// descriptor per line (blank lines and lines starting with `#` are skipped).
+/// generic JSON export (see [`crate::coldcard`]), a Coldcard multisig setup file
+/// (see [`crate::coldcard_multisig`]), or plain text with one descriptor per line
+/// (blank lines and lines starting with `#` are skipped).
 pub fn parse_descriptor_file(text: &str, network: Network, label: &str) -> Result<Vec<ParsedDescriptor>, InputError> {
-    parse_descriptor_file_noting(text, network, label).map(|(d, _)| d)
+    parse_descriptor_file_noting(text, network, label).map(|f| f.descriptors)
 }
 
-/// [`parse_descriptor_file`], with the sections of a Coldcard export that were left out (its
-/// multisig cosigner keys; empty for other files).
-pub fn parse_descriptor_file_noting(
-    text: &str,
-    network: Network,
-    label: &str,
-) -> Result<(Vec<ParsedDescriptor>, Vec<String>), InputError> {
+/// A descriptor file as read, with what a Coldcard file says beyond its descriptors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DescriptorFile {
+    /// The descriptors (possibly none, for a Coldcard export that holds only multisig sections).
+    pub descriptors: Vec<ParsedDescriptor>,
+    /// A Coldcard export's multisig sections: the device's cosigner keys.
+    pub cosigner_sections: Vec<crate::coldcard::CosignerSection>,
+    /// A Coldcard multisig setup file: the wallet, its format and its keys.
+    pub multisig: Option<crate::coldcard_multisig::ColdcardMultisig>,
+}
+
+/// [`parse_descriptor_file`], keeping what a Coldcard file says beyond its descriptors.
+pub fn parse_descriptor_file_noting(text: &str, network: Network, label: &str) -> Result<DescriptorFile, InputError> {
     if contains_private_key(text) {
         return Err(InputError::new(label, Secret::PrivateKey.refusal()));
     }
@@ -329,7 +340,20 @@ pub fn parse_descriptor_file_noting(
     // A Coldcard generic JSON export (M1c) is read as the descriptors of its sections.
     if trimmed.starts_with('{') && crate::coldcard::is_coldcard_export(trimmed) {
         let export = crate::coldcard::parse_coldcard_export(trimmed, network, label)?;
-        return Ok((export.descriptors.into_iter().map(|(_, d)| d).collect(), export.left_out));
+        return Ok(DescriptorFile {
+            descriptors: export.descriptors.into_iter().map(|(_, d)| d).collect(),
+            cosigner_sections: export.cosigners,
+            multisig: None,
+        });
+    }
+    // A Coldcard multisig setup file is one wallet.
+    if !trimmed.starts_with('{') && crate::coldcard_multisig::is_coldcard_multisig(trimmed) {
+        let wallet = crate::coldcard_multisig::parse_coldcard_multisig(text, network, label)?;
+        return Ok(DescriptorFile {
+            descriptors: vec![wallet.descriptor.clone()],
+            cosigner_sections: Vec::new(),
+            multisig: Some(wallet),
+        });
     }
     if trimmed.starts_with('{') {
         let root: Value = serde_json::from_str(trimmed).map_err(|e| {
@@ -359,11 +383,47 @@ pub fn parse_descriptor_file_noting(
     if out.is_empty() {
         return Err(InputError::new(label, "contains no descriptor"));
     }
-    Ok((out, Vec::new()))
+    Ok(DescriptorFile { descriptors: out, cosigner_sections: Vec::new(), multisig: None })
+}
+
+/// For each file, the names of its Coldcard multisig sections that no multisig setup file among
+/// `files` covers. A section is covered by a setup file of its format that lists the device's
+/// master fingerprint at the section's path: that key must be the section's, or the files
+/// contradict each other and the whole input is refused. `labels[i]` names `files[i]`.
+pub fn resolve_cosigner_sections(files: &[DescriptorFile], labels: &[String]) -> Result<Vec<Vec<String>>, InputError> {
+    let wallets: Vec<(usize, &crate::coldcard_multisig::ColdcardMultisig)> =
+        files.iter().enumerate().filter_map(|(i, f)| f.multisig.as_ref().map(|w| (i, w))).collect();
+    let mut uncovered = Vec::with_capacity(files.len());
+    for (i, f) in files.iter().enumerate() {
+        let mut names = Vec::new();
+        for s in &f.cosigner_sections {
+            let mut covered = false;
+            for (j, w) in &wallets {
+                for c in w.cosigners.iter().filter(|c| c.xfp == s.master && c.deriv == s.deriv) {
+                    if w.format != s.format || c.xpub != s.xpub {
+                        return Err(InputError::new(
+                            format!("{}, section {}", labels[i], s.name),
+                            format!(
+                                "{} lists this device at this path with another key or format: the files contradict each other",
+                                labels[*j]
+                            ),
+                        ));
+                    }
+                    covered = true;
+                }
+            }
+            if !covered {
+                names.push(s.name.to_string());
+            }
+        }
+        uncovered.push(names);
+    }
+    Ok(uncovered)
 }
 
 /// One derived output script.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DerivedScript {
     /// The `scriptPubKey`.
     pub script_pubkey: ScriptBuf,
