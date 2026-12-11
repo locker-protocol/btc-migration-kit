@@ -97,12 +97,15 @@ test('PASSANT: the offline and server checks classify as the kit does, and every
   ]);
 
   const items = itemsOf([P2PKH, P2WPKH]);
-  const read1 = await read(world().fetchFn, JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest')));
+  const told = [];
+  const read1 = await esploraFacts({ fetchFn: world().fetchFn, base: BASE, network: 'regtest', entries: JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest')), onAddress: (i, n) => told.push(`${i}/${n}`) });
+  assert.deepEqual(told, ['1/2', '2/2']);
   assert.equal(read1.history, 'partial');
   const json = JSON.stringify(read1);
   const report = JSON.parse(scan_address_list(json, `${P2PKH}\n${P2WPKH}`, 'regtest'));
-  const rows = chainRows(items, (a) => classify_address(json, a, 'regtest'), report);
+  const rows = chainRows(items, (a) => classify_address(json, a, 'regtest'), report, [], null, new Map([[P2PKH, 2], [P2WPKH, 0]]));
   assert.deepEqual(rows.map((r) => r.group), ['visible', 'visible']);
+  assert.deepEqual(rows.map((r) => r.used), [true, false]);
   assert.deepEqual(counts(rows), { visible: 2, chain: 0, unknown: 0, spend: 0 });
 
   for (const lang of LANGUAGES) {
@@ -112,7 +115,7 @@ test('PASSANT: the offline and server checks classify as the kit does, and every
     assert.ok(html.includes(`<link rel="canonical" href="${urlOf(lang)}">`), lang);
     assert.equal([...html.matchAll(/<link rel="alternate" hreflang=/g)].length, LANGUAGES.length + 1, lang);
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
-    assert.equal(ld[1].mainEntity.length, 6, lang);
+    assert.equal(ld[1].mainEntity.length, 7, lang);
     assert.equal(ld[0].inLanguage, lang);
     assert.equal(pageData(lang).lang, lang);
     assert.ok(!/\{\{/.test(html), lang);

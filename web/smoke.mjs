@@ -167,11 +167,31 @@ check('NEUTRE: the check on this computer sends no request', after.length === 0,
 await shoot('en-step3');
 await shoot('en-step3-phone', 390);
 await viewport(1280);
-// Starting again is the results' main button, and brings back an empty first step.
-const restartMain = await evaluate(`document.getElementById('restart')?.classList.contains('btn-primary') === true`);
+// Addresses left to the chain: checking them on a server is the main action, the list kept, and
+// starting again stays visible beside it.
+const offlineFoot = await evaluate(`[document.getElementById('on-server')?.classList.contains('btn-primary') === true, document.getElementById('restart')?.classList.contains('btn-secondary') === true]`);
+await click('#on-server');
+const onServer = await waitFor(`document.querySelector('.choice.on')?.textContent.includes(${JSON.stringify(t.wizard.server_title)}) && document.getElementById('check-btn')?.textContent.includes(${JSON.stringify(t.dyn.check_other.replace('{n}', '3'))})`);
+check('PASSANT: after the offline check, the addresses left to the chain go to a server in one click, the list kept', offlineFoot.every(Boolean) && onServer, JSON.stringify([offlineFoot, onServer]));
+// Step two with the server picker open fits a phone: nothing wider than the screen, nothing cut.
+await viewport(390);
+const fits = await evaluate(`(() => { const b = document.querySelector('.server-box'); return document.documentElement.scrollWidth <= window.innerWidth && b.scrollWidth <= b.clientWidth
+  && [...document.querySelectorAll('.srv')].every((x) => x.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5); })()`);
+check('DÉRIVÉ: step two with the server picker fits a phone, nothing wider than the screen or cut', fits);
+await viewport(1280);
+// Without the consent, Check says what is missing and asks nothing.
+const beforeConsent = events.filter((e) => e.method === 'Network.requestWillBeSent').length;
+await click('#check-btn');
+const hint = await waitFor(`document.getElementById('consent-hint')?.textContent === ${JSON.stringify(t.wizard.consent_needed)} && document.activeElement?.closest('.consent') !== null`);
+const askedNothing = events.filter((e) => e.method === 'Network.requestWillBeSent').length === beforeConsent;
+check('CASSANT: Check without the consent names the missing box, gives it the focus and sends nothing', hint && askedNothing, JSON.stringify([hint, askedNothing]));
+// Starting again brings back an empty first step.
+await clickText(t.wizard.offline_title);
+await clickText(t.dyn.check_other.replace('{n}', '3'));
+await waitFor(`document.getElementById('restart') !== null`);
 await click('#restart');
 const again = await waitFor(`document.querySelector('.field') !== null && document.querySelectorAll('#wizard-body .card').length === 0 && document.activeElement?.id === 'wizard-title'`);
-check('INVERSE: from the results, starting again is the main button and brings back an empty first step', restartMain && again, JSON.stringify([restartMain, again]));
+check('INVERSE: from the results, starting again brings back an empty first step', again);
 
 if (process.env.SMOKE_LIVE) {
   // Every public server the page offers, from this browser (its real CORS): the three example
@@ -193,7 +213,10 @@ if (process.env.SMOKE_LIVE) {
     await waitFor(`document.querySelector('.summary') !== null || document.querySelector('.refusal') !== null`, 60_000);
     const got = await evaluate(`[document.querySelector('.refusal')?.textContent ?? null, document.querySelectorAll('.group.lv-visible .card').length,
       [...document.querySelectorAll('.card')].find((c) => c.querySelector('.mono')?.title === ${JSON.stringify(GENESIS)})?.textContent ?? '']`);
+    const taproot = await evaluate(`[...document.querySelectorAll('.card')].find((c) => c.querySelector('.mono')?.title.startsWith('bc1p'))?.textContent ?? ''`);
     if (got[0] !== null || got[1] < 3) bad.push(`${base}: ${got[0] ?? `${got[1]} visible`}`);
+    else if (!taproot.includes(t.dyn.empty_visible)) bad.push(`${base}: the empty Taproot example does not say not to receive on it again`);
+    else if (await evaluate(`document.querySelector('.group.lv-visible .group-head p') !== null`)) bad.push(`${base}: "move these coins" said over empty addresses`);
     else console.log(`     ${base}: 3 keys visible; genesis address ${got[2].includes(t.dyn.refused) ? 'left out by the server, shown from the address alone' : 'read'}`);
   }
   check('PASSANT (live): every public server offered reads the examples in this browser, the genesis address shown from the address alone when refused', bad.length === 0, bad.join(' | '));
@@ -214,7 +237,21 @@ await clickText(t.wizard.add);
 await sleep(200);
 const text = await evaluate(`document.body.innerText`);
 const refusal = await evaluate(`document.querySelector('.refusal')?.textContent ?? ''`);
-check('INVERSE: a private key is refused and not repeated', !text.includes(WIF) && refusal === t.dyn.secret, refusal);
+const kept = await evaluate(`document.querySelector('.field input').value`);
+check('INVERSE: a private key is refused, not repeated, and not kept in the field', !text.includes(WIF) && refusal === t.dyn.secret && kept === '', refusal);
+// A mistyped address, then Enter: refused, and left in the field to be corrected.
+const TYPO = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyX';
+await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ${JSON.stringify(TYPO)}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+await sleep(200);
+const typo = await evaluate(`[document.querySelector('.field input').value, [...document.querySelectorAll('.refusal')].map((r) => r.textContent)]`);
+check('CASSANT: a mistyped address is refused and stays in the field to be corrected', typo[0] === TYPO && typo[1].join('|') === t.dyn.not_address, JSON.stringify(typo));
+// A list pasted with three faults says each of them, and adds the rest.
+await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ''; const d = new DataTransfer();
+  d.setData('text', ['bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr', 'not-an-address', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu', 'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl'].join('\\n'));
+  i.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
+await sleep(200);
+const pasted = await evaluate(`[document.querySelectorAll('#wizard-body .card').length, [...document.querySelectorAll('.refusal')].map((r) => r.textContent).sort()]`);
+check('DÉRIVÉ: a pasted list with three faults says each of them and adds the two good addresses', pasted[0] === 2 && pasted[1].join('|') === [t.dyn.not_address, t.dyn.other_network, t.dyn.duplicate].sort().join('|'), JSON.stringify(pasted));
 
 // Every language: its module loads, it runs in its direction, and with the example addresses in
 // step one it is no wider than a desktop window or a phone.

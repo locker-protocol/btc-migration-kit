@@ -37,9 +37,10 @@ export class FactsUnreadable extends Error {
  * and pushed onto it: public servers refuse an address with very many outputs, often without the
  * CORS header, so that a browser sees no answer at all. The tip, its block, the transactions and
  * the tip read again still fail the reading, and so does every address failing. Without `refused`,
- * any failure fails the reading.
+ * any failure fails the reading. `onAddress(i, n)`, if given, is told before the i-th of n addresses
+ * is read.
  */
-export async function esploraFacts({ fetchFn, base, network, entries, readAt = new Date().toISOString(), refused = null }) {
+export async function esploraFacts({ fetchFn, base, network, entries, readAt = new Date().toISOString(), refused = null, onAddress = null }) {
   const root = base.replace(/\/$/, '');
   const read = async (path, what, max) => {
     let res;
@@ -81,7 +82,8 @@ export async function esploraFacts({ fetchFn, base, network, entries, readAt = n
   const scripts = [];
   const seen = new Map();
   const listed = new Set();
-  for (const { address, script_pubkey: spk } of entries) {
+  for (const [index, { address, script_pubkey: spk }] of entries.entries()) {
+    onAddress?.(index + 1, entries.length);
     // One address is read whole before anything of it joins the facts: one the server refuses
     // leaves nothing behind.
     const own = { utxos: [], seen: [], listed: [] };

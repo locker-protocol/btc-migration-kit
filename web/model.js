@@ -86,9 +86,10 @@ export function offlineRows(items, classify) {
  * The rows of a check against facts read from a server: each address classified with those facts,
  * with the unspent outputs the kit's report lists for it, their value and the first evidence that
  * names a transaction. An address in `refused` was left out of the facts by the server: its row is
- * the offline one (`classifyAlone`, without facts), marked `refused`.
+ * the offline one (`classifyAlone`, without facts), marked `refused`. `txCounts` (address to the
+ * server's transaction count) sets `used`, so that a never used address can say so.
  */
-export function chainRows(items, classify, report, refused = [], classifyAlone = null) {
+export function chainRows(items, classify, report, refused = [], classifyAlone = null, txCounts = null) {
   const outputs = new Map();
   for (const o of report.outputs) {
     const list = outputs.get(o.address) ?? [];
@@ -109,6 +110,7 @@ export function chainRows(items, classify, report, refused = [], classifyAlone =
       group: groupOf(c.level, false),
       outputs: own.length,
       value_sats: own.reduce((sum, o) => sum + o.value_sats, 0),
+      used: txCounts?.has(it.address) ? txCounts.get(it.address) > 0 : null,
       evidence: evidence ? { rule: evidence.rule, txid: evidence.txid, height: evidence.height } : null,
     };
   });

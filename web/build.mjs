@@ -69,7 +69,7 @@ function bip362Version() {
 }
 
 function jsonLd(lang, dict) {
-  const faq = [1, 2, 3, 4, 5, 6].map((i) => ({
+  const faq = [1, 2, 3, 4, 5, 6, 7].map((i) => ({
     '@type': 'Question',
     name: lookup(dict, `faq.q${i}`),
     acceptedAnswer: { '@type': 'Answer', text: lookup(dict, `faq.a${i}`) },

@@ -24,7 +24,7 @@ const WORDS = {
   spend: { short: lv.spend_short, todo: lv.spend_do },
 };
 
-const state = { step: 1, items: [], refusal: null, typed: '', mode: 'offline', server: null, consent: false, busy: false, error: null, result: null, ready: false };
+const state = { step: 1, items: [], refusals: {}, typed: '', mode: 'offline', server: null, consent: false, consentHint: false, busy: false, error: null, result: null, ready: false };
 const urls = [];
 
 /** An element, its attributes, and children (strings become text, never markup). */
@@ -67,26 +67,34 @@ function read(text) {
   }
 }
 
+/**
+ * Adds the addresses of `lines`; every line not added is counted under its reason, so that a list
+ * pasted with several faults says each of them. Returns how many were added.
+ */
 function add(lines) {
-  state.refusal = null;
+  state.refusals = {};
+  const refuse = (key) => { state.refusals[key] = (state.refusals[key] ?? 0) + 1; };
+  let added = 0;
   for (const line of lines.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))) {
     const r = read(line);
-    if (!r) return;
+    if (!r) return added;
     if (r.refusal) {
-      state.refusal = r.refusal;
+      refuse(r.refusal);
       if (r.refusal === 'secret') break;
       continue;
     }
     if (state.items.some((it) => it.address === r.address)) {
-      state.refusal = 'duplicate';
+      refuse('duplicate');
       continue;
     }
     if (state.items.length && state.items[0].network !== r.network) {
-      state.refusal = 'other_network';
+      refuse('other_network');
       continue;
     }
     state.items.push(r);
+    added += 1;
   }
+  return added;
 }
 
 function stepsBar() {
@@ -101,8 +109,8 @@ function stepsBar() {
   }
 }
 
-function refusalBox(key) {
-  return h('div', { class: 'refusal', role: 'alert' }, icon('triangle-alert', 16), h('span', {}, d[key]));
+function refusalBox(key, count = 1) {
+  return h('div', { class: 'refusal', role: 'alert' }, icon('triangle-alert', 16), h('span', {}, d[key]), count > 1 ? h('b', { class: 'times' }, `× ${count}`) : null);
 }
 
 function stepOne() {
@@ -129,8 +137,10 @@ function stepOne() {
   };
   input.addEventListener('input', detect);
   const commit = (text) => {
-    add(text);
-    state.typed = '';
+    const added = add(text);
+    // One line refused stays in the field to be corrected, unless it looked like a secret: that is
+    // never kept on the page.
+    state.typed = added === 0 && !/\n/.test(text.trim()) && !state.refusals.secret ? text.trim() : '';
     render();
     document.querySelector('.field input')?.focus();
   };
@@ -148,7 +158,7 @@ function stepOne() {
   if (state.typed) queueMicrotask(detect);
 
   const body = [h('div', { class: 'e-head' }, h('h2', { id: 'wizard-title' }, t.e1_title), h('p', {}, t.e1_text)), field];
-  if (state.refusal) body.push(refusalBox(state.refusal));
+  for (const [key, count] of Object.entries(state.refusals)) body.push(refusalBox(key, count));
   if (state.items.length === 0) {
     body.push(
       h('div', { class: 'empty-list' }, icon('clipboard-paste', 22), h('p', {}, t.empty),
@@ -157,7 +167,7 @@ function stepOne() {
   } else {
     body.push(
       h('div', { class: 'list-head' }, h('b', {}, plural(d, lang, 'addresses', state.items.length)),
-        h('button', { type: 'button', class: 'link link-dim', onclick: () => { state.items = []; state.refusal = null; render(); } }, t.remove_all)),
+        h('button', { type: 'button', class: 'link link-dim', onclick: () => { state.items = []; state.refusals = {}; render(); } }, t.remove_all)),
       h('ul', { class: 'cards' }, state.items.map((it) =>
         h('li', { class: 'card' }, h('span', { class: 'card-ico' }, icon(it.type === 'type_p2tr' ? 'eye' : 'lock', 15)),
           h('span', { class: 'card-txt' }, h('b', {}, d[it.type]), h('span', { class: 'mono', title: it.address }, shorten(it.address))),
@@ -190,23 +200,36 @@ function stepTwo() {
     const list = h('div', { class: 'servers', role: 'radiogroup', 'aria-labelledby': 'server-label' },
       servers.map((s) => h('button', { type: 'button', class: `srv${s.base === state.server ? ' on' : ''}`, role: 'radio', 'aria-checked': String(s.base === state.server),
         'data-base': s.base, onclick: () => pick(s.base) }, h('span', { class: 'srv-dot' }), h('span', { class: 'srv-name' }, s.name))));
-    const consent = h('input', { type: 'checkbox', checked: state.consent, onchange: (e) => {
+    const consent = h('input', { type: 'checkbox', checked: state.consent, 'aria-describedby': state.consentHint ? 'consent-hint' : null, onchange: (e) => {
       state.consent = e.target.checked;
+      state.consentHint = false;
       render();
       document.querySelector('.consent input')?.focus();
     } });
+    const missing = state.consentHint && !state.consent;
     body.push(h('div', { class: 'server-box' },
       h('p', { class: 'server-label', id: 'server-label' }, t.server_label), list,
-      h('label', { class: 'consent' }, consent, h('span', { class: 'box', 'aria-hidden': 'true' }, icon('check', 14)), h('span', {}, t.consent))));
+      h('label', { class: `consent${missing ? ' missing' : ''}` }, consent, h('span', { class: 'box', 'aria-hidden': 'true' }, icon('check', 14)), h('span', {}, t.consent)),
+      missing ? h('p', { class: 'consent-hint', id: 'consent-hint', role: 'alert' }, icon('triangle-alert', 15), t.consent_needed) : null));
   }
   body.push(h('p', { class: `reassure${state.mode === 'server' ? ' net' : ''}` }, icon(state.mode === 'server' ? 'globe' : 'cloud-off', 16),
     state.mode === 'server' ? t.note_server : t.note_offline));
   if (state.error) body.push(refusalBox(state.error));
-  const canCheck = state.ready && !state.busy && (state.mode === 'offline' || state.consent);
+  // Without the consent the button still answers: it says what is missing instead of staying grey.
+  const canCheck = state.ready && !state.busy;
+  const go = () => {
+    if (state.mode === 'server' && !state.consent) {
+      state.consentHint = true;
+      render();
+      document.querySelector('.consent input')?.focus();
+      return;
+    }
+    check();
+  };
   body.push(h('div', { class: 'foot' },
     h('button', { type: 'button', class: 'btn btn-ghost', disabled: state.busy, onclick: () => { state.step = 1; render(); } }, icon('arrow-left', 16, true), t.back),
-    h('button', { type: 'button', class: 'btn btn-primary', disabled: !canCheck, onclick: check },
-      state.busy ? [icon('loader', 17), d.reading] : [plural(d, lang, 'check', state.items.length), icon('arrow-right', 17, true)])));
+    h('button', { type: 'button', class: 'btn btn-primary', id: 'check-btn', disabled: !canCheck, onclick: go },
+      state.busy ? [h('span', { class: 'spin' }, icon('loader', 17)), h('span', { class: 'progress' }, d.reading)] : [plural(d, lang, 'check', state.items.length), icon('arrow-right', 17, true)])));
   return body;
 }
 
@@ -233,11 +256,17 @@ function stepThree() {
     if (!own.length) continue;
     body.push(h('div', { class: `group ${TONE[g.key]}` },
       h('div', { class: 'group-head' }, h('span', { class: 'badge' }, icon(g.icon, 17)),
-        h('div', {}, h('h3', {}, WORDS[g.key].short, h('span', {}, String(own.length))), h('p', {}, WORDS[g.key].todo))),
+        h('div', {}, h('h3', {}, WORDS[g.key].short, h('span', {}, String(own.length))),
+          // "Move these coins" or "spend all of it" said over addresses a server read as empty would
+          // contradict their cards: the cards then say what to do.
+          offline || !['visible', 'spend'].includes(g.key) || own.some((r) => r.outputs !== 0) ? h('p', {}, WORDS[g.key].todo) : null)),
       h('ul', { class: 'cards' }, own.map((r) => {
         const lines = [];
+        // What applies to this address: the coins on it, or that it was never used, or that it is
+        // empty now (and, its key being visible, must not receive again).
         if (r.refused) lines.push(d.refused);
-        if (r.outputs !== null) lines.push(r.outputs ? plural(d, lang, 'outputs', r.outputs, { btc: btc(r.value_sats) }) : d.no_outputs);
+        else if (r.outputs) lines.push(plural(d, lang, 'outputs', r.outputs, { btc: btc(r.value_sats) }));
+        else if (r.outputs === 0) lines.push(r.used === false ? d.never_used : g.key === 'visible' ? d.empty_visible : d.empty_now);
         if (r.evidence) lines.push(fill(d.seen_in, { height: r.evidence.height }));
         const copy = h('button', { type: 'button', class: 'x', 'aria-label': t.copy, title: t.copy }, icon('copy', 15));
         copy.addEventListener('click', async () => {
@@ -256,18 +285,27 @@ function stepThree() {
   }
   // Starting again is the step's main action, where Continue and Check stand in the steps before;
   // the downloads, when there are any, stand before it as secondary buttons.
+  // After the offline check, addresses left to the chain make "check them on a server" the main
+  // action, the list kept; starting again stays beside it.
   const foot = [];
   if (facts) {
     for (const u of urls.splice(0)) URL.revokeObjectURL(u);
     foot.push(h('span', { class: 'dl' }, download('download-facts', 'facts.json', facts, t.download_facts), ' ', download('download-report', 'report.json', report, t.download_report)));
   }
-  foot.push(h('button', { type: 'button', class: 'btn btn-primary', id: 'restart', onclick: restart }, icon('rotate-ccw', 17), t.restart));
+  const toServer = offline && c.chain > 0;
+  foot.push(h('button', { type: 'button', class: `btn ${toServer ? 'btn-secondary' : 'btn-primary'}`, id: 'restart', onclick: restart }, icon('rotate-ccw', 17), t.restart));
+  if (toServer) {
+    foot.push(h('button', { type: 'button', class: 'btn btn-primary', id: 'on-server', onclick: () => {
+      Object.assign(state, { step: 2, mode: 'server', result: null, error: null });
+      render();
+    } }, icon('globe', 17), t.check_on_server, icon('arrow-right', 17, true)));
+  }
   body.push(h('div', { class: 'foot' }, foot));
   return body;
 }
 
 function restart() {
-  Object.assign(state, { step: 1, items: [], refusal: null, typed: '', consent: false, error: null, result: null });
+  Object.assign(state, { step: 1, items: [], refusals: {}, typed: '', consent: false, consentHint: false, error: null, result: null });
   render();
 }
 
@@ -288,12 +326,19 @@ async function check() {
   try {
     const entries = JSON.parse(parse_addresses(state.items.map((it) => it.address).join('\n'), network));
     const refused = [];
-    const read = await esploraFacts({ fetchFn: fetch.bind(globalThis), base: server.base, network, entries, refused });
+    // The button says which address is being read: a long list takes a while.
+    const onAddress = (i, n) => {
+      const label = document.querySelector('#check-btn .progress');
+      if (label) label.textContent = fill(d.reading_n, { i, n });
+    };
+    const read = await esploraFacts({ fetchFn: fetch.bind(globalThis), base: server.base, network, entries, refused, onAddress });
     const facts = JSON.stringify(read, null, 2);
     const kept = entries.filter((e) => !refused.includes(e.address));
     const report = scan_address_list(facts, kept.map((e) => e.address).join('\n'), network);
     const alone = emptyFacts(network);
-    const rows = chainRows(state.items, (a) => classify_address(facts, a, network), JSON.parse(report), refused, (a) => classify_address(alone, a, network));
+    const counted = new Map(read.scripts.map((x) => [x.script_pubkey, x.tx_count]));
+    const txCounts = new Map(kept.map((e) => [e.address, counted.get(e.script_pubkey) ?? 0]));
+    const rows = chainRows(state.items, (a) => classify_address(facts, a, network), JSON.parse(report), refused, (a) => classify_address(alone, a, network), txCounts);
     state.result = { rows, offline: false, server: server.name, height: read.tip.height, facts, report };
     state.step = 3;
   } catch {
