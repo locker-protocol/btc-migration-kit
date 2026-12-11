@@ -104,8 +104,8 @@ fn level(facts: &Path, script: &[u8]) -> String {
 }
 
 #[test]
-fn passant_hits_are_confirmed_by_their_block_and_the_scan_finds_the_outputs_exposed() {
-    let s = setup("filter-check-passant", &[]);
+fn passing_hits_are_confirmed_by_their_block_and_the_scan_finds_the_outputs_exposed() {
+    let s = setup("filter-check-passing", &[]);
     let (k1, rs) = (hash160(&key(1)), script());
     let (key_spk, script_spk) = (p2wpkh(&k1), p2sh(&hash160(&rs)));
     let facts = write_facts(&s.dir, "facts.json", 1, &s.tip, "regtest", &[key_spk.clone(), script_spk.clone()]);
@@ -136,8 +136,8 @@ fn passant_hits_are_confirmed_by_their_block_and_the_scan_finds_the_outputs_expo
 }
 
 #[test]
-fn cassant_a_missing_or_foreign_block_and_facts_of_another_chain_are_refused() {
-    let s = setup("filter-check-cassant", &[]);
+fn breaking_a_missing_or_foreign_block_and_facts_of_another_chain_are_refused() {
+    let s = setup("filter-check-breaking", &[]);
     let spk = p2wpkh(&hash160(&key(1)));
     let facts = write_facts(&s.dir, "facts.json", 1, &s.tip, "regtest", std::slice::from_ref(&spk));
     let out = s.dir.join("out.json");
@@ -190,8 +190,8 @@ fn cassant_a_missing_or_foreign_block_and_facts_of_another_chain_are_refused() {
 }
 
 #[test]
-fn neutre_joining_twice_adds_nothing_and_an_output_without_a_hit_needs_no_block() {
-    let s = setup("filter-check-neutre", &[]);
+fn neutral_joining_twice_adds_nothing_and_an_output_without_a_hit_needs_no_block() {
+    let s = setup("filter-check-neutral", &[]);
     let spk = p2wpkh(&hash160(&key(1)));
     let facts = write_facts(&s.dir, "facts.json", 1, &s.tip, "regtest", std::slice::from_ref(&spk));
     let (once, twice) = (s.dir.join("once.json"), s.dir.join("twice.json"));
@@ -243,8 +243,8 @@ fn inverse_a_false_positive_is_shown_by_its_block_and_adds_nothing() {
 }
 
 #[test]
-fn derive_only_block_hashes_are_printed_and_leaves_and_output_keys_are_confirmed_from_a_block() {
-    let s = setup("filter-check-derive", &[]);
+fn derived_only_block_hashes_are_printed_and_leaves_and_output_keys_are_confirmed_from_a_block() {
+    let s = setup("filter-check-derived", &[]);
     let k1 = hash160(&key(1));
     let facts = write_facts(&s.dir, "facts.json", 1, &s.tip, "regtest", &[p2wpkh(&k1)]);
     let (_, out, err) = filter_cmd(&["--filter", path(&s.filter), "--facts", path(&facts), "--need"]);
@@ -291,7 +291,7 @@ fn derive_only_block_hashes_are_printed_and_leaves_and_output_keys_are_confirmed
 }
 
 #[test]
-fn cassant_a_block_changed_under_its_header_or_a_forged_list_is_refused_before_anything_is_taken() {
+fn breaking_a_block_changed_under_its_header_or_a_forged_list_is_refused_before_anything_is_taken() {
     use bitcoin::consensus::{deserialize, serialize};
     use bmk_sources::filter_check::check_block;
 
@@ -326,7 +326,7 @@ fn cassant_a_block_changed_under_its_header_or_a_forged_list_is_refused_before_a
 }
 
 #[test]
-fn derive_a_witness_script_and_an_uncompressed_witness_key_are_confirmed_from_a_block() {
+fn derived_a_witness_script_and_an_uncompressed_witness_key_are_confirmed_from_a_block() {
     let ws = script();
     let p2wsh_spend = Transaction {
         version: bitcoin::transaction::Version::TWO,
@@ -356,7 +356,7 @@ fn derive_a_witness_script_and_an_uncompressed_witness_key_are_confirmed_from_a_
 }
 
 #[test]
-fn derive_a_p2mr_script_path_spend_confirms_its_branch_hash() {
+fn derived_a_p2mr_script_path_spend_confirms_its_branch_hash() {
     // A P2MR control block of 1 + 32 bytes, low bit set; read as Taproot (33 bytes, empty path) it
     // would give the leaf hash only, not the branch hash above it.
     let leaf_script = [&[0x20][..], &key(12)[1..], &[0xac]].concat();

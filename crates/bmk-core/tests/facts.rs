@@ -70,7 +70,7 @@ mod document {
     use super::*;
 
     #[test]
-    fn passant_a_valid_document_parses_and_answers() {
+    fn passing_a_valid_document_parses_and_answers() {
         let parsed = parse(&sample()).expect("valid facts");
         let f = &parsed.index;
         assert_eq!(f.network(), Network::Bitcoin);
@@ -107,7 +107,7 @@ mod document {
     }
 
     #[test]
-    fn cassant_malformed_or_inconsistent_documents_are_refused() {
+    fn breaking_malformed_or_inconsistent_documents_are_refused() {
         let spend_tx = tx(vec![input(push(&key02(G_X)), vec![])], vec![output(p2wpkh(&key02(G_X)))]);
         let spend_txid = spend_tx.compute_txid().to_string();
         let spend_hex = serialize_hex(&spend_tx);
@@ -242,7 +242,7 @@ mod document {
     }
 
     #[test]
-    fn cassant_a_misspelt_member_is_refused_at_its_location_in_every_object() {
+    fn breaking_a_misspelt_member_is_refused_at_its_location_in_every_object() {
         let spend = tx(vec![input(vec![], vec![])], vec![output(p2wpkh(&key02(G_X)))]);
         let mut full = sample();
         full["revealed_scripts"] = json!([{ "script": "51", "txid": txid_hex(5), "height": 20 }]);
@@ -278,7 +278,7 @@ mod document {
     }
 
     #[test]
-    fn cassant_no_value_and_no_odd_member_name_is_ever_repeated() {
+    fn breaking_no_value_and_no_odd_member_name_is_ever_repeated() {
         const WIF: &str = "KyZpNDKnfs94vbrwhJneDi77V6jF64PWPF8x5cdJb8ifgg2DUc9d";
         type Mutation = Box<dyn Fn(&mut Value)>;
         let cases: Vec<(&str, Mutation)> = vec![
@@ -311,7 +311,7 @@ mod document {
     }
 
     #[test]
-    fn neutre_order_whitespace_and_ignored_keys_do_not_change_answers() {
+    fn neutral_order_whitespace_and_ignored_keys_do_not_change_answers() {
         let v = sample();
         let mut reordered = v.clone();
         reordered["utxos"].as_array_mut().unwrap().reverse();
@@ -347,7 +347,7 @@ mod document {
     }
 
     #[test]
-    fn derive_raw_transactions_and_extracted_evidence_agree() {
+    fn derived_raw_transactions_and_extracted_evidence_agree() {
         // The genesis coinbase transaction, as rust-bitcoin knows it.
         let genesis = bitcoin::blockdata::constants::genesis_block(Network::Bitcoin);
         let coinbase = &genesis.txdata[0];
@@ -390,7 +390,7 @@ mod revealed_entries {
     }
 
     #[test]
-    fn passant_revealed_scripts_and_leaves_open_their_outputs_with_txid_height_and_depth() {
+    fn passing_revealed_scripts_and_leaves_open_their_outputs_with_txid_height_and_depth() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         let lf = leaf(checksig_leaf(&x32(G3_X)), vec![[0x0c; 32], [0x0d; 32]]);
         let mut v = base("complete");
@@ -434,7 +434,7 @@ mod revealed_entries {
     }
 
     #[test]
-    fn cassant_bad_revealed_entries_are_refused_at_their_location() {
+    fn breaking_bad_revealed_entries_are_refused_at_their_location() {
         let cases: Vec<(&str, &str, Value)> = vec![
             ("revealed_scripts[0].script", "revealed_scripts", json!([{ "script": "abc" }])),
             ("revealed_scripts[0]", "revealed_scripts", json!([{ "script": "51", "txid": txid_hex(1) }])),
@@ -479,7 +479,7 @@ mod revealed_entries {
     }
 
     #[test]
-    fn neutre_entry_order_does_not_matter_and_a_128_hash_path_is_accepted() {
+    fn neutral_entry_order_does_not_matter_and_a_128_hash_path_is_accepted() {
         let a = multisig(1, &[&key02(G_X)]);
         let b = multisig(1, &[&key02(G2_X)]);
         let long = leaf(checksig_leaf(&x32(G3_X)), path_of(128));
@@ -514,7 +514,7 @@ mod revealed_entries {
     }
 
     #[test]
-    fn derive_listed_entries_and_the_raw_spends_that_reveal_them_agree() {
+    fn derived_listed_entries_and_the_raw_spends_that_reveal_them_agree() {
         // A P2WSH spend listed in transactions, and the same script listed in
         // revealed_scripts with the same txid and height.
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
@@ -563,7 +563,7 @@ mod listed_spends {
     }
 
     #[test]
-    fn passant_a_listed_spend_counts_even_when_it_publishes_and_reveals_nothing() {
+    fn passing_a_listed_spend_counts_even_when_it_publishes_and_reveals_nothing() {
         let ms = multisig(1, &[&key02(G2_X)]);
         for target in [p2wpkh(&key02(G_X)), p2pkh(&key02(G_X)), p2sh(&ms), p2wsh(&ms)] {
             let spend = bare_spend(0x71);
@@ -585,7 +585,7 @@ mod listed_spends {
     }
 
     #[test]
-    fn cassant_counts_and_first_spends_that_contradict_the_listed_spends_are_refused() {
+    fn breaking_counts_and_first_spends_that_contradict_the_listed_spends_are_refused() {
         let target = p2wpkh(&key02(G_X));
         let (early, late) = (bare_spend(0x71), bare_spend(0x72));
         let unrelated = tx(vec![input_from(outpoint(0x73, 0), vec![], vec![])], vec![]);
@@ -628,7 +628,7 @@ mod listed_spends {
     }
 
     #[test]
-    fn neutre_coinbase_inputs_are_not_spends_and_p2mr_spends_never_suffice() {
+    fn neutral_coinbase_inputs_are_not_spends_and_p2mr_spends_never_suffice() {
         let coinbase = tx(vec![coinbase_input(vec![0x01, 0x02])], vec![output(p2wpkh(&key02(G_X)))]);
         let root = p2mr(&[0x5e; 32]);
         let p2mr_spend = tx(vec![input_from(outpoint(0x74, 0), vec![], vec![])], vec![]);
@@ -664,7 +664,7 @@ mod listed_spends {
     }
 
     #[test]
-    fn derive_counted_spends_equal_a_declared_spend_count() {
+    fn derived_counted_spends_equal_a_declared_spend_count() {
         let target = p2pkh(&key02(G_X));
         let (early, late) = (bare_spend(0x71), bare_spend(0x72));
         let first = TxRef { txid: early.compute_txid(), height: 500 };
@@ -710,7 +710,7 @@ mod cross_checks {
     }
 
     #[test]
-    fn passant_listed_creations_and_spends_that_agree_are_accepted() {
+    fn passing_listed_creations_and_spends_that_agree_are_accepted() {
         let (v, _, _) = consistent();
         let f = parse(&v).unwrap().index;
         assert_eq!(f.unspent_outputs(&p2wpkh(&key02(G_X))).len(), 1);
@@ -719,7 +719,7 @@ mod cross_checks {
     }
 
     #[test]
-    fn cassant_contradictions_between_utxos_and_transactions_are_refused() {
+    fn breaking_contradictions_between_utxos_and_transactions_are_refused() {
         let (v, fund, spend) = consistent();
         let spend_of_utxo =
             tx(vec![input_from(OutPoint { txid: fund.compute_txid(), vout: 0 }, vec![], vec![])], vec![]);
@@ -781,7 +781,7 @@ mod cross_checks {
     }
 
     #[test]
-    fn cassant_entries_repeated_in_every_member_are_refused() {
+    fn breaking_entries_repeated_in_every_member_are_refused() {
         let key = json!({ "key": key02(G_X).to_lower_hex_string(), "txid": txid_hex(8), "height": 80 });
         let script = json!({ "script": "51", "txid": txid_hex(8), "height": 80 });
         let lf = json!({ "leaf_version": 192, "script": "51", "path": ["ab".repeat(32)] });
@@ -799,7 +799,7 @@ mod cross_checks {
     }
 
     #[test]
-    fn neutre_the_same_key_script_or_leaf_in_two_transactions_is_accepted_and_the_earliest_kept() {
+    fn neutral_the_same_key_script_or_leaf_in_two_transactions_is_accepted_and_the_earliest_kept() {
         let k = key02(G_X).to_lower_hex_string();
         let mut v = base("complete");
         v["published_keys"] = json!([
@@ -834,7 +834,7 @@ mod cross_checks {
     }
 
     #[test]
-    fn derive_the_listed_transactions_and_a_declared_tx_count_mark_the_same_scripts_used() {
+    fn derived_the_listed_transactions_and_a_declared_tx_count_mark_the_same_scripts_used() {
         let fund = funding();
         let mut listed = base("complete");
         listed["transactions"] = json!([tx_entry(&fund, 100, &[Some(spk(vec![0x51]).as_script())])]);

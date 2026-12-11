@@ -124,7 +124,7 @@ fn first_address(d: &bmk_inputs::descriptors::ParsedDescriptor) -> String {
 }
 
 #[test]
-fn passant_the_single_key_sections_become_descriptors_and_the_multisig_sections_cosigner_keys() {
+fn passing_the_single_key_sections_become_descriptors_and_the_multisig_sections_cosigner_keys() {
     let e = parse_coldcard_export(&export().to_string(), Network::Bitcoin, "export").expect("export");
     assert_eq!(e.xfp.to_string(), "73c5da0a");
     let names: Vec<&str> = e.descriptors.iter().map(|(n, _)| *n).collect();
@@ -140,7 +140,7 @@ fn passant_the_single_key_sections_become_descriptors_and_the_multisig_sections_
 }
 
 #[test]
-fn passant_a_multisig_setup_file_becomes_a_sortedmulti_wallet_and_covers_the_export_s_section() {
+fn passing_a_multisig_setup_file_becomes_a_sortedmulti_wallet_and_covers_the_export_s_section() {
     let file = setup_file(&wallet_keys(), "2 of 3", Some("P2WSH"), "m/48'/0'/0'/2'");
     let w = parse_coldcard_multisig(&file, Network::Bitcoin, "setup").expect("setup file");
     assert_eq!((w.m, w.n, w.format, w.name.as_deref()), (2, 3, MultisigFormat::P2wsh, Some("Vault")));
@@ -156,7 +156,7 @@ fn passant_a_multisig_setup_file_becomes_a_sortedmulti_wallet_and_covers_the_exp
 }
 
 #[test]
-fn cassant_an_export_that_contradicts_itself_is_refused_without_repeating_a_key() {
+fn breaking_an_export_that_contradicts_itself_is_refused_without_repeating_a_key() {
     let check = |mutate: &dyn Fn(&mut Value), want: &str| {
         let mut v = export();
         mutate(&mut v);
@@ -179,7 +179,7 @@ fn cassant_an_export_that_contradicts_itself_is_refused_without_repeating_a_key(
 }
 
 #[test]
-fn cassant_a_setup_file_that_breaks_its_own_statements_is_refused_by_line() {
+fn breaking_a_setup_file_that_breaks_its_own_statements_is_refused_by_line() {
     let keys = wallet_keys();
     let d = "m/48'/0'/0'/2'";
     let refused = |text: String, want: &str| {
@@ -209,7 +209,7 @@ fn cassant_a_setup_file_that_breaks_its_own_statements_is_refused_by_line() {
 }
 
 #[test]
-fn cassant_a_setup_file_that_gives_this_device_another_key_contradicts_the_export() {
+fn breaking_a_setup_file_that_gives_this_device_another_key_contradicts_the_export() {
     let mut keys = wallet_keys();
     keys[0].1 = xpub_at(&master(&[0x33; 32]), "m/48h/0h/0h/2h");
     let file = setup_file(&keys, "2 of 3", Some("P2WSH"), "m/48'/0'/0'/2'");
@@ -222,7 +222,7 @@ fn cassant_a_setup_file_that_gives_this_device_another_key_contradicts_the_expor
 }
 
 #[test]
-fn neutre_comments_spelling_and_key_order_do_not_change_the_wallet() {
+fn neutral_comments_spelling_and_key_order_do_not_change_the_wallet() {
     let keys = wallet_keys();
     let plain = setup_file(&keys, "2 of 3", Some("P2WSH"), "m/48'/0'/0'/2'");
     let base = parse_coldcard_multisig(&plain, Network::Bitcoin, "a").expect("plain");
@@ -279,7 +279,7 @@ fn inverse_formats_and_networks_are_told_apart() {
 }
 
 #[test]
-fn derive_the_fixture_is_the_bip_vectors_and_the_wallet_address_is_recomputed_by_hand() {
+fn derived_the_fixture_is_the_bip_vectors_and_the_wallet_address_is_recomputed_by_hand() {
     // The export's single-key sections give the first addresses of BIP 44, 49 and 84, and its
     // bip84 key is the BIP 84 account key.
     let parsed = parse_descriptor_file(&export().to_string(), Network::Bitcoin, "file").expect("file");

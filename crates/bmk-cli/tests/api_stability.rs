@@ -94,7 +94,7 @@ fn doc() -> String {
 }
 
 #[test]
-fn passant_every_type_the_page_marks_non_exhaustive_carries_the_attribute() {
+fn passing_every_type_the_page_marks_non_exhaustive_carries_the_attribute() {
     let code = code();
     let marked: Vec<_> = page(&doc()).into_iter().filter(|(_, (_, m))| m == "non_exhaustive").collect();
     assert!(marked.len() > 40, "the page lists the growing types");
@@ -104,7 +104,7 @@ fn passant_every_type_the_page_marks_non_exhaustive_carries_the_attribute() {
 }
 
 #[test]
-fn cassant_a_missing_attribute_or_a_listed_type_that_does_not_exist_is_caught() {
+fn breaking_a_missing_attribute_or_a_listed_type_that_does_not_exist_is_caught() {
     let text = "/// A thing.\n#[derive(Debug)]\npub struct Grows {\n    pub a: u8,\n}\n";
     assert!(!items(text)["Grows"].non_exhaustive, "an attribute block without it");
     let unknown = page("| `bmk-core` | `NoSuchType` | struct | non_exhaustive | none |\n");
@@ -113,7 +113,7 @@ fn cassant_a_missing_attribute_or_a_listed_type_that_does_not_exist_is_caught() 
 }
 
 #[test]
-fn neutre_doc_comments_derives_and_private_items_do_not_change_the_reading() {
+fn neutral_doc_comments_derives_and_private_items_do_not_change_the_reading() {
     let a = "#[non_exhaustive]\n/// Doc.\n#[derive(Clone)]\n// note\npub enum E {\n    A,\n}\n";
     let b = "/// Doc.\n#[derive(Clone)]\n#[non_exhaustive]\npub enum E {\n    A,\n}\n";
     assert_eq!(items(a), items(b));
@@ -140,7 +140,7 @@ fn inverse_every_type_the_page_keeps_exhaustive_or_opaque_does_not_carry_it() {
 }
 
 #[test]
-fn derive_the_page_lists_every_public_type_of_the_three_crates_with_its_kind() {
+fn derived_the_page_lists_every_public_type_of_the_three_crates_with_its_kind() {
     let code = code();
     let page = page(&doc());
     let missing: Vec<_> = code.keys().filter(|k| !page.contains_key(*k)).collect();

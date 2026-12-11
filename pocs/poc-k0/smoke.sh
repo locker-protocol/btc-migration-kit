@@ -83,43 +83,43 @@ DERIVED=$(addr derived-only)
 R="$DATA/light-report.json"
 X="$DATA/light-crosscheck.json"
 F="$DATA/filter-check.json"
-check "DERIVE: light: the report names the server that answered and the one that cross-checked" "$R" \
+check "DERIVED: light: the report names the server that answered and the one that cross-checked" "$R" \
     '.facts.source | test("Answered by https://mempool.space/signet/api") and test("cross-checked with https://blockstream.info/signet/api")'
-check "PASSANT: light: the report warns that the remote servers saw every address" "$R" \
+check "PASSING: light: the report warns that the remote servers saw every address" "$R" \
     '.warnings | any(test("^remote servers: mempool.space and blockstream.info each received the [0-9]+ addresses"))'
-check "CASSANT: light: history is partial, so no output is EXPOSED_ON_SPEND" "$R" \
+check "BREAKING: light: history is partial, so no output is EXPOSED_ON_SPEND" "$R" \
     '.facts.history == "partial" and ([.outputs[] | select(.level == "EXPOSED_ON_SPEND")] | length == 0)'
-check "NEUTRE: light: the server asked changes nothing, the two servers agree on every address" "$X" '.addresses_where_all_servers_agree == .addresses'
-check "PASSANT: light: P2TR outputs are EXPOSED_AT_REST (structural)" "$R" \
+check "NEUTRAL: light: the server asked changes nothing, the two servers agree on every address" "$X" '.addresses_where_all_servers_agree == .addresses'
+check "PASSING: light: P2TR outputs are EXPOSED_AT_REST (structural)" "$R" \
     '[.outputs[] | select(.script_type == "p2tr")] | length > 0 and all(.level == "EXPOSED_AT_REST")'
-check "PASSANT: light: an address spent from is EXPOSED_AT_REST by its spend count" "$R" \
+check "PASSING: light: an address spent from is EXPOSED_AT_REST by its spend count" "$R" \
     "[.outputs[] | select(.address == \"$SPENT\")] | length > 0 and all(.level == \"EXPOSED_AT_REST\" and any(.evidence[]; .rule == \"own_spend_count\"))"
-check "CASSANT: light: a never-spent P2WPKH address is UNDETERMINED (BIP 362, partial history)" "$R" \
+check "BREAKING: light: a never-spent P2WPKH address is UNDETERMINED (BIP 362, partial history)" "$R" \
     "[.outputs[] | select(.address == \"$NEVER\")] | length > 0 and all(.level == \"UNDETERMINED\")"
-check "NEUTRE: filter: no request carried an address or a commitment" "$F" \
+check "NEUTRAL: filter: no request carried an address or a commitment" "$F" \
     '.privacy.addresses_sent == 0 and .privacy.requests_carrying_an_address_or_commitment == 0 and (.privacy.paths_asked | all(test("^/block/[0-9a-f]{64}/raw$")))'
-check "PASSANT: filter: the spent address is found, and the hit confirmed in the block read" "$F" \
+check "PASSING: filter: the spent address is found, and the hit confirmed in the block read" "$F" \
     "[.addresses[] | select(.address == \"$SPENT\")][0] | .level == \"EXPOSED_AT_REST\" and any(.filter_lookups[]; .confirmation == \"confirmed in the block read\")"
-check "CASSANT: filter: the never-spent address is absent from the filter and stays UNDETERMINED" "$F" \
+check "BREAKING: filter: the never-spent address is absent from the filter and stays UNDETERMINED" "$F" \
     "[.addresses[] | select(.address == \"$NEVER\")][0] | .level == \"UNDETERMINED\" and all(.filter_lookups[]; .filter == \"absent\" or (.confirmation | test(\"false positive\")))"
 check "INVERSE: filter: the taproot address is EXPOSED_AT_REST with no lookup (structural, not from the filter)" "$F" \
     "[.addresses[] | select(.address == \"$TAPROOT\")][0] | .level == \"EXPOSED_AT_REST\" and (.filter_lookups | length == 0)"
 # The decisive case: never skipped. A list without its derived-only line fails here.
-check_cmd "PASSANT: the address list holds the derived-only case" test -n "$DERIVED"
-check "PASSANT: filter: a key published by another script is found locally; the light mode cannot see it" "$F" \
+check_cmd "PASSING: the address list holds the derived-only case" test -n "$DERIVED"
+check "PASSING: filter: a key published by another script is found locally; the light mode cannot see it" "$F" \
     "[.addresses[] | select(.address == \"$DERIVED\")][0] | .level == \"EXPOSED_AT_REST\" and any(.evidence[]; .rule == \"derived\")"
 check "INVERSE: light: the same address is UNDETERMINED from the address-indexed servers" "$R" \
     "[.outputs[] | select(.address == \"$DERIVED\")] | length > 0 and all(.level == \"UNDETERMINED\")"
-check "DERIVE: bench: no member is ever missed, and the false positive rate is near 2^-fp_bits" "$DATA/bench.json" \
+check "DERIVED: bench: no member is ever missed, and the false positive rate is near 2^-fp_bits" "$DATA/bench.json" \
     '.synthetic | all(.members_missed_or_wrong_value == 0 and .false_positive_rate < 1.5 * .expected_rate and .false_positive_rate > 0.5 * .expected_rate)'
-check "DERIVE: bench: the chain filter's false positive rate is near 2^-fp_bits" "$DATA/bench.json" \
+check "DERIVED: bench: the chain filter's false positive rate is near 2^-fp_bits" "$DATA/bench.json" \
     '.chain_filter.false_positive_rate < 1.5 * pow(2; -.chain_filter.fp_bits)'
-check_cmd "DERIVE: the filter built twice from the same blocks is the same bytes" cmp "$FILTER" "$FILTER.again"
-check_cmd "CASSANT: a filter whose header names an unreadable cell width is refused, not a crash" \
+check_cmd "DERIVED: the filter built twice from the same blocks is the same bytes" cmp "$FILTER" "$FILTER.again"
+check_cmd "BREAKING: a filter whose header names an unreadable cell width is refused, not a crash" \
     sh -c "[ $HOSTILE_WIDTH -eq 1 ] && grep -q 'filter file: ' '$DATA/hostile-width.log' && ! grep -q panicked '$DATA/hostile-width.log'"
-check_cmd "CASSANT: a truncated filter file is refused" \
+check_cmd "BREAKING: a truncated filter file is refused" \
     sh -c "[ $HOSTILE_TRUNCATED -eq 1 ] && grep -q 'filter file: truncated' '$DATA/hostile-truncated.log'"
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) echo "FAIL class $c has no case"; fails=$((fails + 1)) ;;

@@ -158,8 +158,8 @@ fn facts_at(dir: &Path, r: &Replayed, scripts: &[Vec<u8>]) -> PathBuf {
 }
 
 #[test]
-fn passant_a_signed_base_and_update_confirm_a_key_published_before_the_output_that_pays_it() {
-    let (dir, pub_dir, r) = published("updates-passant");
+fn passing_a_signed_base_and_update_confirm_a_key_published_before_the_output_that_pays_it() {
+    let (dir, pub_dir, r) = published("updates-passing");
     let spk = p2pkh(&hash160(&key(7)));
     let facts = facts_at(&dir, &r, std::slice::from_ref(&spk));
     let publisher = manifest::public_key(&secret(3)).to_string();
@@ -186,8 +186,8 @@ fn passant_a_signed_base_and_update_confirm_a_key_published_before_the_output_th
 }
 
 #[test]
-fn cassant_a_broken_chain_a_wrong_key_and_a_changed_byte_are_refused() {
-    let (dir, pub_dir, r) = published("updates-cassant");
+fn breaking_a_broken_chain_a_wrong_key_and_a_changed_byte_are_refused() {
+    let (dir, pub_dir, r) = published("updates-breaking");
     let m = pub_dir.join("manifest.json");
     let ok_key = manifest::public_key(&secret(3));
     manifest::load_set(&m, &ok_key).expect("the published set");
@@ -279,8 +279,8 @@ fn cassant_a_broken_chain_a_wrong_key_and_a_changed_byte_are_refused() {
 }
 
 #[test]
-fn neutre_signing_twice_gives_the_same_bytes_and_a_base_alone_is_a_set_of_one() {
-    let (_, r) = replayed("updates-neutre");
+fn neutral_signing_twice_gives_the_same_bytes_and_a_base_alone_is_a_set_of_one() {
+    let (_, r) = replayed("updates-neutral");
     let set = split_set(&r, 1);
     let listed: Vec<ManifestFile> = set
         .files()
@@ -323,8 +323,8 @@ fn inverse_the_right_key_verifies_and_an_update_of_a_replaced_block_does_not_cha
 }
 
 #[test]
-fn derive_every_split_holds_what_one_base_file_holds_and_the_signature_is_the_documented_one() {
-    let (_, r) = replayed("updates-derive");
+fn derived_every_split_holds_what_one_base_file_holds_and_the_signature_is_the_documented_one() {
+    let (_, r) = replayed("updates-derived");
     let held = r.filter_entries_held();
     assert!(held.values().all(|(published, held)| held >= published));
     let k7 = Lookup::KeyHash(hash160(&key(7)));

@@ -20,7 +20,7 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
 
     #[test]
-    fn passant_a_published_key_exposes_its_p2pkh_and_p2wpkh_outputs(seed in any::<[u8; 32]>()) {
+    fn passing_a_published_key_exposes_its_p2pkh_and_p2wpkh_outputs(seed in any::<[u8; 32]>()) {
         if let Some(pk) = key_of(seed) {
             let mut facts = complete();
             facts.publish_key(&pk.serialize(), false, Some(TxRef { txid: bitcoin::Txid::from_raw_hash(bitcoin::hashes::Hash::all_zeros()), height: 1 }));
@@ -32,12 +32,12 @@ proptest! {
     }
 
     #[test]
-    fn cassant_the_facts_parser_never_panics_on_arbitrary_text(text in ".{0,400}") {
+    fn breaking_the_facts_parser_never_panics_on_arbitrary_text(text in ".{0,400}") {
         let _ = parse_facts(&text);
     }
 
     #[test]
-    fn cassant_the_facts_parser_never_panics_on_a_damaged_document(cut in 0usize..400, byte in any::<u8>(), at in 0usize..400) {
+    fn breaking_the_facts_parser_never_panics_on_a_damaged_document(cut in 0usize..400, byte in any::<u8>(), at in 0usize..400) {
         let doc = r#"{"format":"chain-facts/1","network":"regtest","tip":{"height":10,"hash":"0000000000000000000000000000000000000000000000000000000000000001"},"history":"partial","bip360_active":false,"utxos":[{"outpoint":"1111111111111111111111111111111111111111111111111111111111111111:0","script_pubkey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","value_sats":5,"height":3}],"scripts":[{"script_pubkey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","spend_count":2}]}"#;
         let mut bytes = doc.as_bytes()[..cut.min(doc.len())].to_vec();
         if !bytes.is_empty() {
@@ -50,7 +50,7 @@ proptest! {
     }
 
     #[test]
-    fn neutre_any_script_gets_a_level_and_never_not_exposed(script in proptest::collection::vec(any::<u8>(), 0..120)) {
+    fn neutral_any_script_gets_a_level_and_never_not_exposed(script in proptest::collection::vec(any::<u8>(), 0..120)) {
         for facts in [complete(), partial()] {
             let c = classify(&spk(script.clone()), &facts);
             prop_assert_ne!(c.level, Level::NotExposed);
@@ -68,7 +68,7 @@ proptest! {
     }
 
     #[test]
-    fn derive_decoding_never_reads_past_the_script_and_a_witness_program_round_trips(script in proptest::collection::vec(any::<u8>(), 0..120), program in proptest::collection::vec(any::<u8>(), 2..=40), version in 0u8..=16) {
+    fn derived_decoding_never_reads_past_the_script_and_a_witness_program_round_trips(script in proptest::collection::vec(any::<u8>(), 0..120), program in proptest::collection::vec(any::<u8>(), 2..=40), version in 0u8..=16) {
         let d = decode(&script);
         let pushed: usize = d.instructions.iter().map(|i| 1 + i.data.map_or(0, <[u8]>::len)).sum();
         prop_assert!(pushed <= script.len());
@@ -83,7 +83,7 @@ proptest! {
 }
 
 #[test]
-fn neutre_the_two_indexes_of_the_properties_differ_only_by_their_history() {
+fn neutral_the_two_indexes_of_the_properties_differ_only_by_their_history() {
     assert_eq!(complete().history(), History::Complete);
     assert_eq!(partial().history(), History::Partial);
 }

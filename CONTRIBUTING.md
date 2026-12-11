@@ -12,11 +12,11 @@ For a change of behaviour, open an issue first so that the approach can be agree
 
 Every change of behaviour comes with tests, in the kit's five classes, named by their class:
 
-* `passant_`: the rule fires where it must;
-* `cassant_`: bad or hostile input is refused or classed `UNDETERMINED`, never given a wrong level;
-* `neutre_`: what must not change does not;
+* `passing_`: the rule fires where it must;
+* `breaking_`: bad or hostile input is refused or classed `UNDETERMINED`, never given a wrong level;
+* `neutral_`: what must not change does not;
 * `inverse_`: the opposite case, where the rule must not fire;
-* `derive_`: a property derived from another source agrees (the BIP 362 vectors, rust-bitcoin, the
+* `derived_`: a property derived from another source agrees (the BIP 362 vectors, rust-bitcoin, the
   test vectors of the BIPs the input formats follow, a recomputed digest).
 
 A change of a classification rule cites the sentence of BIP 362 it follows, and its tests show

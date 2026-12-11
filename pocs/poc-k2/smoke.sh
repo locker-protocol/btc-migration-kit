@@ -38,7 +38,7 @@ K1=$T/k1/release/k1
 NODE="python3 -I $HERE/scenario/node.py"
 
 fail() { echo "POC-K2 smoke: FAIL: $*" >&2; exit 1; }
-# Every check that passed is printed with its class (PASSANT, CASSANT, NEUTRE, INVERSE, DERIVE); a
+# Every check that passed is printed with its class (PASSING, BREAKING, NEUTRAL, INVERSE, DERIVED); a
 # failed one stops the run (later steps need it).
 classes=""
 pass() { echo "PASS $1"; classes="$classes ${1%%:*}"; }
@@ -94,7 +94,7 @@ if bad or len(got) != len(s["outputs"]):
     sys.exit("levels not as expected: %s" % bad)
 print("levels as expected for the %d outputs of the scenario" % len(got))
 ' || fail "scan before"
-pass "PASSANT: scan before: every output of the scenario at its expected level"
+pass "PASSING: scan before: every output of the scenario at its expected level"
 
 step "3. plan, PSBT v0, animated UR QR"
 DEST=$(jq -r '[.descriptors[] | select((.desc | startswith("wpkh(")) and (.internal | not)) | .desc][0]' watch-descriptors.json)
@@ -104,29 +104,29 @@ if "$K2" plan --report report-before.json --facts facts-before.json --descriptor
     fail "a P2TR destination was accepted"
 fi
 grep -q "P2TR and other types are refused" plan-tr.log || fail "the P2TR destination was refused for another reason"
-pass "CASSANT: plan: a P2TR destination is refused, by name"
+pass "BREAKING: plan: a P2TR destination is refused, by name"
 "$K2" plan --report report-before.json --facts facts-before.json --descriptor-file watch-descriptors.json \
     --dest-descriptor "$DEST" --feerate 2 --max-fee 20000 --out plan.json
 PLAN_TXID=$(jq -r .txid plan.json)
 [ "$(jq '.inputs | length' plan.json)" = 3 ] && [ "$(jq '.kept | length' plan.json)" = 1 ] || fail "the plan should move 3 outputs and keep 1"
-pass "PASSANT: plan: the 3 exposed outputs move, the fourth is kept"
+pass "PASSING: plan: the 3 exposed outputs move, the fourth is kept"
 "$K2" psbt --plan plan.json --rest "$REST" --out unsigned.psbt
 [ "$("$K2" psbt-version --psbt unsigned.psbt)" = 0 ] || fail "the PSBT is not version 0"
-pass "DERIVE: the unsigned PSBT is version 0"
+pass "DERIVED: the unsigned PSBT is version 0"
 "$K2" ur-encode --psbt unsigned.psbt --out-parts request-parts.txt --frames-dir request-frames --extra 24
 "$K2" ur-scan --frames-dir request-frames --out request-scanned.txt
 tr 'a-z' 'A-Z' <request-parts.txt | cmp -s - request-scanned.txt || fail "the QR frames do not read back as the parts"
-pass "PASSANT: the request's QR frames read back by a QR reader as its UR parts"
+pass "PASSING: the request's QR frames read back by a QR reader as its UR parts"
 "$K2" ur-decode --parts request-scanned.txt --drop 1,3 --out request-decoded.psbt
 cmp -s unsigned.psbt request-decoded.psbt || fail "the PSBT decoded from the frames differs"
-pass "CASSANT: two frames lost, the fountain decoder still rebuilds the PSBT byte for byte"
+pass "BREAKING: two frames lost, the fountain decoder still rebuilds the PSBT byte for byte"
 
 step "4a. software signer: Bitcoin Core's wallet"
 $NODE core-sign --keys-secret keys-secret.json --psbt request-decoded.psbt --out core-signed.psbt
 "$K2" finalize --plan plan.json --unsigned unsigned.psbt --signed core-signed.psbt --out-tx final-core.hex \
     --out-report check-core.json
 $NODE accept --tx final-core.hex >accept-core.json
-pass "PASSANT: Bitcoin Core's signature, finalised from checked signatures only, passes testmempoolaccept"
+pass "PASSING: Bitcoin Core's signature, finalised from checked signatures only, passes testmempoolaccept"
 # The other direction: the signed answer as UR frames back to the kit, one frame lost.
 "$K2" ur-encode --psbt core-signed.psbt --out-parts core-answer-parts.txt --frames-dir core-answer-frames --extra 8
 "$K2" ur-scan --frames-dir core-answer-frames --out core-answer-scanned.txt
@@ -147,14 +147,14 @@ if [ -n "${K2_EXTERNAL_SIGNER:-}" ]; then
     "$K2" finalize --plan plan.json --unsigned unsigned.psbt --signed external-signed.psbt \
         --out-tx final-external.hex --out-report check-external.json
     $NODE accept --tx final-external.hex >accept-external.json
-    pass "PASSANT: the external signer's answer, over UR both ways, finalised and accepted by the node"
+    pass "PASSING: the external signer's answer, over UR both ways, finalised and accepted by the node"
     BROADCAST=final-external.hex
     SIGNED=external-signed.psbt
 fi
 for f in check-core.json check-external.json; do
     [ -f "$f" ] || continue
     [ "$(jq -r .txid "$f")" = "$PLAN_TXID" ] || fail "$f: another txid than the plan's"
-    pass "DERIVE: $f: the finalised transaction has the plan's txid"
+    pass "DERIVED: $f: the finalised transaction has the plan's txid"
 done
 if [ -z "${K2_EXTERNAL_SIGNER:-}" ]; then
     echo "NOTE no K2_EXTERNAL_SIGNER: only Bitcoin Core signed in this run; no second signer is proven"
@@ -165,52 +165,52 @@ step "4c. tampered answers are refused"
 if "$K2" finalize --plan plan.json --unsigned unsigned.psbt --signed tampered-output.psbt --out-tx x.hex \
     --out-report check-tampered-output.json 2>tampered-output.log; then fail "a changed output was accepted"; fi
 grep -q "the signer returned another transaction" tampered-output.log || fail "changed output: wrong refusal"
-pass "CASSANT: an answer with a changed output is refused"
+pass "BREAKING: an answer with a changed output is refused"
 "$K2" tamper --psbt "$SIGNED" --out tampered-sig.psbt --what tap-sig
 if "$K2" finalize --plan plan.json --unsigned unsigned.psbt --signed tampered-sig.psbt --out-tx x.hex \
     --out-report check-tampered-sig.json 2>tampered-sig.log; then fail "a broken signature was accepted"; fi
 grep -q "Schnorr signature valid for the plan's sighash" tampered-sig.log || fail "broken signature: wrong refusal"
-pass "CASSANT: an answer with a broken Schnorr signature is refused"
+pass "BREAKING: an answer with a broken Schnorr signature is refused"
 [ ! -f x.hex ] || fail "a refused transaction was written"
-pass "NEUTRE: the two refusals wrote no transaction"
+pass "NEUTRAL: the two refusals wrote no transaction"
 
 step "5. probes (before the broadcast: the v2 PSBT reads the plan's unspent outputs)"
 "$K2" probes --keys keys-public.json --out-dir probes
 $NODE core-v2 --plan plan.json --out probes/p16-core-default-v2.psbt
 [ "$("$K2" psbt-version --psbt probes/p16-core-default-v2.psbt)" = 2 ] || fail "Core's default PSBT is not version 2"
-pass "DERIVE: Bitcoin Core 32's default PSBT is version 2"
+pass "DERIVED: Bitcoin Core 32's default PSBT is version 2"
 "$K2" ur-encode --psbt probes/p16-core-default-v2.psbt --out-parts v2-parts.txt 2>/dev/null
 if "$K2" ur-decode --parts v2-parts.txt --out v2.psbt 2>v2.log; then fail "k2 read a PSBT v2"; fi
 grep -q "PSBT version 2" v2.log || fail "the v2 PSBT was refused for another reason"
-pass "CASSANT: k2 refuses a PSBT version 2, by name"
+pass "BREAKING: k2 refuses a PSBT version 2, by name"
 "$K2" ur-bound-probe --count 4000000000 --bounded-only 2>bound.log
 grep -q "more than the 10000 accepted" bound.log || fail "the hostile frame was not refused by the bound"
-pass "CASSANT: one hostile UR frame announcing 4 000 000 000 fragments is refused by the bound"
+pass "BREAKING: one hostile UR frame announcing 4 000 000 000 fragments is refused by the bound"
 if [ -n "${K2_EXTERNAL_SIGNER:-}" ]; then
     idle
     $K2_EXTERNAL_SIGNER probe "$OUT/keys-secret.json" "$OUT/probes" "$OUT/external-probes.json" ||
         fail "the external signer's probes did not behave as its rules say"
-    pass "DERIVE: the external signer's probes behave as its own rules say"
+    pass "DERIVED: the external signer's probes behave as its own rules say"
 fi
 
 step "6. broadcast $BROADCAST, mine, scan after"
 TXID=$($NODE send --tx "$BROADCAST")
 [ "$TXID" = "$PLAN_TXID" ] || fail "the node returned another txid"
-pass "DERIVE: the node returns the plan's txid"
+pass "DERIVED: the node returns the plan's txid"
 $NODE mine --n 1 >/dev/null
 [ "$($NODE confirmations --txid "$TXID")" -ge 1 ] || fail "not confirmed"
-pass "PASSANT: the migration is confirmed"
+pass "PASSING: the migration is confirmed"
 "$K1" full --rest "$REST" --index-dir "$INDEX" --descriptor-file watch-descriptors.json --out facts-after.json 2>k1-after.log
 "$BMK" scan --network regtest --facts facts-after.json --descriptor-file watch-descriptors.json --out report-after.json \
     2>scan-after.log || fail "bmk scan refused the facts after"
 "$K2" after --plan plan.json --before report-before.json --after report-after.json --txid "$TXID" --out after.json
 
-pass "PASSANT: after: the funds arrived, the old outputs are gone, the totals per level moved"
+pass "PASSING: after: the funds arrived, the old outputs are gone, the totals per level moved"
 grep -q '"a kept output did not move and kept its level"' after.json || fail "after: no check of the kept output"
 jq -e '[.checks[] | select(.check == "a kept output did not move and kept its level")] | length > 0 and all(.ok)' after.json >/dev/null ||
     fail "after: the kept output moved"
-pass "NEUTRE: after: the kept output did not move and kept its level"
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+pass "NEUTRAL: after: the kept output did not move and kept its level"
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) fail "class $c has no case" ;;

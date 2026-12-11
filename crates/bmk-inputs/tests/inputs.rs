@@ -1,7 +1,7 @@
 //! Scan inputs, five test classes each:
-//! `passant` (the rule fires), `cassant` (bad or hostile input is refused, never
-//! echoed), `neutre` (what must not change does not), `inverse` (the rule does
-//! not fire), `derive` (agrees with another source: BIP 84, 86 and 49 test
+//! `passing` (the rule fires), `breaking` (bad or hostile input is refused, never
+//! echoed), `neutral` (what must not change does not), `inverse` (the rule does
+//! not fire), `derived` (agrees with another source: BIP 84, 86 and 49 test
 //! vectors, rust-bitcoin).
 
 use std::str::FromStr;
@@ -52,7 +52,7 @@ mod descriptors {
     use super::*;
 
     #[test]
-    fn passant_a_ranged_multipath_descriptor_derives_receive_and_change() {
+    fn passing_a_ranged_multipath_descriptor_derives_receive_and_change() {
         let account = xpub_of(BIP84_ZPUB);
         let d =
             parse_descriptor(&format!("wpkh([73c5da0a/84h/0h/0h]{account}/<0;1>/*)"), Network::Bitcoin, "d").unwrap();
@@ -70,7 +70,7 @@ mod descriptors {
     }
 
     #[test]
-    fn cassant_private_keys_wrong_networks_hardened_steps_and_bad_checksums_are_refused() {
+    fn breaking_private_keys_wrong_networks_hardened_steps_and_bad_checksums_are_refused() {
         let account = xpub_of(BIP84_ZPUB);
         let xprv = "xprv9xgqHN7yz9MwCkxsBPN5qetuNdQSUttZNKw1dcYTV4mkaAFiBVGQziHs3NRSWMkCzvgjEe3n9xV8oYywvM8at9yRqyaZVz6TYYhX98VjsUk";
         let e = parse_descriptor(&format!("wpkh({xprv}/0/*)"), Network::Bitcoin, "d").unwrap_err();
@@ -90,7 +90,7 @@ mod descriptors {
     }
 
     #[test]
-    fn neutre_checksum_presence_and_spacing_do_not_change_the_scripts() {
+    fn neutral_checksum_presence_and_spacing_do_not_change_the_scripts() {
         let account = xpub_of(BIP84_ZPUB);
         let plain = parse_descriptor(&format!("wpkh({account}/0/*)"), Network::Bitcoin, "d").unwrap();
         let with_checksum =
@@ -109,7 +109,7 @@ mod descriptors {
     }
 
     #[test]
-    fn derive_bip86_and_core_listdescriptors_export_agree_with_the_bips() {
+    fn derived_bip86_and_core_listdescriptors_export_agree_with_the_bips() {
         let json = format!(
             r#"{{"wallet_name":"w","descriptors":[{{"desc":"tr({BIP86_XPUB}/0/*)","timestamp":1,"active":true,"internal":false,"range":[0,999],"next":0}},{{"desc":"tr({BIP86_XPUB}/1/*)","active":true,"internal":true}}]}}"#
         );
@@ -137,7 +137,7 @@ mod xpub {
     use super::*;
 
     #[test]
-    fn passant_slip132_versions_pick_their_script_type() {
+    fn passing_slip132_versions_pick_their_script_type() {
         assert_eq!(parse_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap().descriptors.len(), 1);
         assert_eq!(parse_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap().descriptors[0].0, "wpkh");
         let plain = parse_xpub(BIP86_XPUB, Network::Bitcoin, "x").unwrap();
@@ -147,7 +147,7 @@ mod xpub {
     }
 
     #[test]
-    fn cassant_private_multisig_mangled_and_wrong_network_keys_are_refused() {
+    fn breaking_private_multisig_mangled_and_wrong_network_keys_are_refused() {
         let zprv = "zprvAdG4iTXWBoARxkkzNpNh8r6Qag3irQB8PzEMkAFeTRXxHpbF9z4QgEvBRmfvqWvGp42t42nvgGpNgYSJA9iefm1yYNZKEm7z6qUWCroSQnE";
         let e = parse_xpub(zprv, Network::Bitcoin, "x").unwrap_err();
         assert!(!e.to_string().contains(&zprv[..20]));
@@ -166,7 +166,7 @@ mod xpub {
     }
 
     #[test]
-    fn neutre_an_origin_changes_fingerprints_but_not_scripts() {
+    fn neutral_an_origin_changes_fingerprints_but_not_scripts() {
         let bare = parse_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap();
         let with_origin = parse_xpub(&format!("[73c5da0a/84h/0h/0h]{BIP84_ZPUB}"), Network::Bitcoin, "x").unwrap();
         let deriver = Deriver::default();
@@ -188,7 +188,7 @@ mod xpub {
     }
 
     #[test]
-    fn derive_bip84_and_bip49_addresses() {
+    fn derived_bip84_and_bip49_addresses() {
         let deriver = Deriver::default();
         let z = parse_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap();
         let single = &z.descriptors[0].1.singles;
@@ -207,7 +207,7 @@ mod addresses {
     use super::*;
 
     #[test]
-    fn passant_each_address_becomes_its_script() {
+    fn passing_each_address_becomes_its_script() {
         let list = parse_address_list(
             &format!("{BIP84_RECEIVE_0}\n{BIP86_RECEIVE_0} # taproot\n1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\n"),
             Network::Bitcoin,
@@ -221,7 +221,7 @@ mod addresses {
     }
 
     #[test]
-    fn cassant_private_keys_garbage_and_other_networks_are_refused_without_echo() {
+    fn breaking_private_keys_garbage_and_other_networks_are_refused_without_echo() {
         let wif = "KyZpNDKnfs94vbrwhJneDi77V6jF64PWPF8x5cdJb8ifgg2DUc9d";
         let e = parse_address_list(&format!("{BIP84_RECEIVE_0}\n{wif}\n"), Network::Bitcoin, "a").unwrap_err();
         assert_eq!(e.input, "a, line 2");
@@ -239,7 +239,7 @@ mod addresses {
     }
 
     #[test]
-    fn neutre_comments_blank_lines_crlf_and_duplicates_do_not_change_the_set() {
+    fn neutral_comments_blank_lines_crlf_and_duplicates_do_not_change_the_set() {
         let a = parse_address_list(&format!("{BIP84_RECEIVE_0}\n{BIP84_RECEIVE_1}\n"), Network::Bitcoin, "a").unwrap();
         let b = parse_address_list(
             &format!("# header\r\n\r\n  {BIP84_RECEIVE_0}  \r\n{BIP84_RECEIVE_1}\r\n{BIP84_RECEIVE_0}\r\n"),
@@ -259,7 +259,7 @@ mod addresses {
     }
 
     #[test]
-    fn derive_address_scripts_match_rust_bitcoin_constructors() {
+    fn derived_address_scripts_match_rust_bitcoin_constructors() {
         let list = parse_address_list(BIP84_RECEIVE_0, Network::Bitcoin, "a").unwrap();
         let key = bitcoin::CompressedPublicKey::from_str(BIP84_RECEIVE_0_KEY).unwrap();
         assert_eq!(list[0].script_pubkey, Address::p2wpkh(&key, Network::Bitcoin).script_pubkey());
@@ -270,7 +270,7 @@ mod private_key_material {
     use super::*;
 
     #[test]
-    fn passant_wif_and_extended_private_keys_are_detected() {
+    fn passing_wif_and_extended_private_keys_are_detected() {
         assert!(contains_private_key("KyZpNDKnfs94vbrwhJneDi77V6jF64PWPF8x5cdJb8ifgg2DUc9d"));
         assert!(contains_private_key("cULrpoZGXiuC19Uhvykx7NugygA3k86b3hmdCeyvHYQZSxojGyXJ"));
         assert!(contains_private_key(
@@ -279,7 +279,7 @@ mod private_key_material {
     }
 
     #[test]
-    fn cassant_parser_messages_are_never_shown_since_they_may_quote_the_input() {
+    fn breaking_parser_messages_are_never_shown_since_they_may_quote_the_input() {
         // miniscript's own message would quote these fragments; ours does not.
         let account = xpub_of(BIP84_ZPUB);
         for (text, words) in [
@@ -303,7 +303,7 @@ mod private_key_material {
     }
 
     #[test]
-    fn neutre_public_material_is_not_flagged() {
+    fn neutral_public_material_is_not_flagged() {
         for s in [BIP84_ZPUB, BIP86_XPUB, BIP84_RECEIVE_0, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", BIP84_RECEIVE_0_KEY] {
             assert!(!contains_private_key(s), "{s}");
         }
@@ -315,7 +315,7 @@ mod private_key_material {
     }
 
     #[test]
-    fn derive_detection_agrees_with_rust_bitcoin_wif_parsing() {
+    fn derived_detection_agrees_with_rust_bitcoin_wif_parsing() {
         let secp = Secp256k1::new();
         for i in 1u8..=20 {
             let sk = SecretKey::from_slice(&[i; 32]).unwrap();
@@ -344,7 +344,7 @@ mod declared_xpub {
     }
 
     #[test]
-    fn passant_the_descriptor_key_itself_or_a_key_on_its_path_discloses() {
+    fn passing_the_descriptor_key_itself_or_a_key_on_its_path_discloses() {
         let secp = Secp256k1::verification_only();
         let x = xkey_of(&format!("wpkh({}/0/*)", account()));
         let declared = parse_disclosed_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap();
@@ -355,7 +355,7 @@ mod declared_xpub {
     }
 
     #[test]
-    fn cassant_the_root_key_does_not_disclose_hardened_accounts() {
+    fn breaking_the_root_key_does_not_disclose_hardened_accounts() {
         let secp = Secp256k1::verification_only();
         let x = xkey_of(&format!("wpkh([73c5da0a/84h/0h/0h]{}/0/*)", account()));
         let root = parse_disclosed_xpub(BIP84_ROOT_ZPUB, Network::Bitcoin, "x").unwrap();
@@ -365,7 +365,7 @@ mod declared_xpub {
     }
 
     #[test]
-    fn neutre_slip132_and_bip32_forms_of_a_declared_key_are_the_same_key() {
+    fn neutral_slip132_and_bip32_forms_of_a_declared_key_are_the_same_key() {
         let secp = Secp256k1::verification_only();
         let x = xkey_of(&format!("wpkh({}/0/*)", account()));
         let a = parse_disclosed_xpub(BIP84_ZPUB, Network::Bitcoin, "x").unwrap();
@@ -386,7 +386,7 @@ mod declared_xpub {
     }
 
     #[test]
-    fn derive_a_declared_parent_is_found_by_fingerprint_and_by_origins() {
+    fn derived_a_declared_parent_is_found_by_fingerprint_and_by_origins() {
         let secp = Secp256k1::verification_only();
         let child = account().ckd_pub(&secp, ChildNumber::from_normal_idx(5).unwrap()).unwrap();
         // Descriptor key = account/5, declared = account: parent fingerprint path.
@@ -430,7 +430,7 @@ mod signed_message {
     }
 
     #[test]
-    fn passant_the_key_is_recovered_for_p2wpkh_and_p2pkh_addresses() {
+    fn passing_the_key_is_recovered_for_p2wpkh_and_p2pkh_addresses() {
         let m = parse_signed_message(
             &armored("I own this", &p2wpkh_address(3), &sign("I own this", 3, 39)),
             Network::Bitcoin,
@@ -447,7 +447,7 @@ mod signed_message {
     }
 
     #[test]
-    fn cassant_altered_text_wrong_address_and_garbage_are_refused() {
+    fn breaking_altered_text_wrong_address_and_garbage_are_refused() {
         let sig = sign("I own this", 3, 39);
         assert!(parse_signed_message(&armored("I own that", &p2wpkh_address(3), &sig), Network::Bitcoin, "s").is_err());
         assert!(parse_signed_message(&armored("I own this", &p2wpkh_address(5), &sig), Network::Bitcoin, "s").is_err());
@@ -464,7 +464,7 @@ mod signed_message {
     }
 
     #[test]
-    fn neutre_crlf_line_endings_give_the_same_key() {
+    fn neutral_crlf_line_endings_give_the_same_key() {
         let text = armored("I own this", &p2wpkh_address(3), &sign("I own this", 3, 39)).replace('\n', "\r\n");
         assert_eq!(parse_signed_message(&text, Network::Bitcoin, "s").unwrap().public_key, key(3));
     }
@@ -479,7 +479,7 @@ mod signed_message {
     }
 
     #[test]
-    fn derive_recovery_agrees_with_rust_bitcoin_message_signature() {
+    fn derived_recovery_agrees_with_rust_bitcoin_message_signature() {
         let sig_b64 = sign("hello", 6, 31);
         let ours = parse_signed_message(
             &armored("hello", &Address::p2pkh(key(6), Network::Bitcoin).to_string(), &sig_b64),
@@ -516,7 +516,7 @@ mod recovery_phrase {
     }
 
     #[test]
-    fn passant_phrases_are_recognized_however_they_are_written() {
+    fn passing_phrases_are_recognized_however_they_are_written() {
         for phrase in PHRASES {
             assert_eq!(find_secret(phrase), Some(Secret::RecoveryPhrase), "{phrase}");
             let words: Vec<&str> = phrase.split_whitespace().collect();
@@ -531,7 +531,7 @@ mod recovery_phrase {
     }
 
     #[test]
-    fn cassant_a_phrase_is_refused_in_every_input_and_no_word_is_repeated() {
+    fn breaking_a_phrase_is_refused_in_every_input_and_no_word_is_repeated() {
         let phrase = PHRASES[0];
         let b = Network::Bitcoin;
         let refused: Vec<InputError> = vec![
@@ -565,7 +565,7 @@ mod recovery_phrase {
     }
 
     #[test]
-    fn neutre_prose_where_prose_belongs_is_accepted() {
+    fn neutral_prose_where_prose_belongs_is_accepted() {
         // Prose of fourteen short words has the shape of a phrase: comments and
         // the text of a signed message are prose, and are neither checked nor shown.
         let prose = "the funds were moved from this wallet after the hardware device broke during travel";
@@ -624,7 +624,7 @@ mod recovery_phrase {
     }
 
     #[test]
-    fn derive_every_word_of_the_bip39_vectors_has_the_word_form_and_both_detectors_agree() {
+    fn derived_every_word_of_the_bip39_vectors_has_the_word_form_and_both_detectors_agree() {
         for phrase in PHRASES {
             let words: Vec<&str> = phrase.split_whitespace().collect();
             assert!(matches!(words.len(), 12 | 18 | 24));
@@ -665,7 +665,7 @@ mod own_forms {
     }
 
     #[test]
-    fn passant_each_form_gives_the_scripts_of_its_bip() {
+    fn passing_each_form_gives_the_scripts_of_its_bip() {
         assert_eq!(scripts("raw(deadbeef)"), ["deadbeef"]);
         assert_eq!(
             scripts("raw(a9149a4d9901d6af519b2a23d4a2f51650fcba87ce7b87)"),
@@ -731,7 +731,7 @@ mod own_forms {
     }
 
     #[test]
-    fn cassant_nested_malformed_or_secret_forms_are_refused() {
+    fn breaking_nested_malformed_or_secret_forms_are_refused() {
         let tpub = parse_extended_key(BIP49_UPUB, Network::Testnet, "k").unwrap().xpub.to_string();
         let cases: Vec<(String, &str)> = vec![
             ("sh(raw(deadbeef))".to_string(), "only at the top level"),
@@ -771,7 +771,7 @@ mod own_forms {
     }
 
     #[test]
-    fn neutre_checksums_spacing_and_hex_case_do_not_change_the_scripts() {
+    fn neutral_checksums_spacing_and_hex_case_do_not_change_the_scripts() {
         for d in [
             "raw(deadbeef)".to_string(),
             "addr(3PUNyaW7M55oKWJ3kDukwk9bsKvryra15j)".to_string(),
@@ -807,7 +807,7 @@ mod own_forms {
     }
 
     #[test]
-    fn derive_combo_equals_its_miniscript_descriptors_and_rawtr_equals_rust_bitcoin() {
+    fn derived_combo_equals_its_miniscript_descriptors_and_rawtr_equals_rust_bitcoin() {
         let account = xpub_of(BIP84_ZPUB);
         let key = format!("{account}/<0;1>/*");
         let combo = parse_descriptor(&format!("combo({key})"), Network::Bitcoin, "d").unwrap();

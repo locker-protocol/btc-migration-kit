@@ -54,7 +54,7 @@ fn entries(n: usize, seed: u64, last: u32) -> BTreeMap<Lookup, u32> {
 }
 
 #[test]
-fn passant_every_entry_is_found_with_its_height_before_and_after_the_file() {
+fn passing_every_entry_is_found_with_its_height_before_and_after_the_file() {
     for (n, fp_bits) in [(0usize, 8u8), (1, 8), (2, 16), (37, 8), (10_000, 8), (10_000, 16)] {
         let e = entries(n, 7 + n as u64, 999);
         let file = FilterFile::build(Network::Regtest, &e, hashes(1000), fp_bits).expect("built");
@@ -71,7 +71,7 @@ fn passant_every_entry_is_found_with_its_height_before_and_after_the_file() {
 }
 
 #[test]
-fn cassant_malformed_files_and_impossible_builds_are_refused_without_a_panic() {
+fn breaking_malformed_files_and_impossible_builds_are_refused_without_a_panic() {
     let e = entries(50, 3, 9);
     let good = FilterFile::build(Network::Regtest, &e, hashes(10), 8).expect("built").to_bytes();
     // Every truncation, and one trailing byte.
@@ -110,7 +110,7 @@ fn cassant_malformed_files_and_impossible_builds_are_refused_without_a_panic() {
 }
 
 #[test]
-fn neutre_the_same_entries_give_the_same_bytes_and_the_entries_are_not_changed() {
+fn neutral_the_same_entries_give_the_same_bytes_and_the_entries_are_not_changed() {
     let e = entries(5_000, 11, 499);
     let before = e.clone();
     let a = FilterFile::build(Network::Signet, &e, hashes(500), 8).expect("a").to_bytes();
@@ -146,7 +146,7 @@ fn inverse_absent_commitments_are_rarely_reported_and_never_as_a_valid_height_mo
 }
 
 #[test]
-fn derive_size_keys_and_salt_are_those_of_the_format() {
+fn derived_size_keys_and_salt_are_those_of_the_format() {
     let n = 100_000;
     let e = entries(n, 5, 0);
     let file = FilterFile::build(Network::Bitcoin, &e, hashes(1), 8).expect("built");
@@ -169,7 +169,7 @@ fn derive_size_keys_and_salt_are_those_of_the_format() {
 }
 
 #[test]
-fn derive_two_commitments_sharing_a_key_make_the_build_take_the_next_salt() {
+fn derived_two_commitments_sharing_a_key_make_the_build_take_the_next_salt() {
     let e = entries(100, 8, 9);
     let first = *e.keys().next().expect("an entry");
     let second = *e.keys().nth(1).expect("two entries");
@@ -194,7 +194,7 @@ fn derive_two_commitments_sharing_a_key_make_the_build_take_the_next_salt() {
 }
 
 #[test]
-fn cassant_an_update_file_round_trips_with_its_anchor_and_a_malformed_one_is_refused() {
+fn breaking_an_update_file_round_trips_with_its_anchor_and_a_malformed_one_is_refused() {
     let e = entries(30, 12, 14);
     let anchor = BlockHash::from_byte_array([0xaa; 32]);
     let update = FilterFile::build_update(Network::Regtest, &e, 10, anchor, hashes(5), 8).expect("update");

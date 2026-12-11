@@ -46,7 +46,7 @@ fn provenance() -> Value {
 }
 
 #[test]
-fn passant_an_index_record_of_the_key_hash_makes_a_p2pkh_output_exposed_at_rest() {
+fn passing_an_index_record_of_the_key_hash_makes_a_p2pkh_output_exposed_at_rest() {
     let key = key02(G_X);
     let mut v = base("partial");
     v["indexed_commitments"] = json!([record("key_hash", &hash160(&key), "pubkey_hash_index.bin")]);
@@ -59,7 +59,7 @@ fn passant_an_index_record_of_the_key_hash_makes_a_p2pkh_output_exposed_at_rest(
 }
 
 #[test]
-fn passant_a_wrapped_key_hash_record_covers_the_p2sh_p2wpkh_output() {
+fn passing_a_wrapped_key_hash_record_covers_the_p2sh_p2wpkh_output() {
     let key = key02(G_X);
     let wrapped = p2sh_p2wpkh_hash(&hash160(&key));
     let mut v = base("partial");
@@ -70,7 +70,7 @@ fn passant_a_wrapped_key_hash_record_covers_the_p2sh_p2wpkh_output() {
 }
 
 #[test]
-fn cassant_a_record_in_the_wrong_table_is_refused() {
+fn breaking_a_record_in_the_wrong_table_is_refused() {
     let mut v = base("partial");
     v["indexed_commitments"] = json!([record("key_hash", &[7u8; 20], "script_hash_index_20.bin")]);
     let e = refused(&v);
@@ -78,7 +78,7 @@ fn cassant_a_record_in_the_wrong_table_is_refused() {
 }
 
 #[test]
-fn cassant_hostile_or_malformed_records_are_refused_with_their_location() {
+fn breaking_hostile_or_malformed_records_are_refused_with_their_location() {
     let cases: Vec<(Value, &str)> = vec![
         (record("key_hash", &[7u8; 32], "pubkey_hash_index.bin"), "indexed_commitments[0].hash"),
         (record("tap_node", &[7u8; 32], "script_hash_index_32.bin"), "indexed_commitments[0].lookup"),
@@ -106,7 +106,7 @@ fn cassant_hostile_or_malformed_records_are_refused_with_their_location() {
 }
 
 #[test]
-fn cassant_a_provenance_with_an_unknown_mode_or_an_overlong_text_is_refused() {
+fn breaking_a_provenance_with_an_unknown_mode_or_an_overlong_text_is_refused() {
     let mut v = base("partial");
     let mut p = provenance();
     p["mode"] = json!("rumour");
@@ -123,7 +123,7 @@ fn cassant_a_provenance_with_an_unknown_mode_or_an_overlong_text_is_refused() {
 }
 
 #[test]
-fn neutre_a_program_absent_from_the_tables_stays_undetermined_under_partial_history() {
+fn neutral_a_program_absent_from_the_tables_stays_undetermined_under_partial_history() {
     // The index checks the derived condition only within its stated limits: no record is no
     // evidence, never EXPOSED_ON_SPEND.
     let mut v = base("partial");
@@ -133,7 +133,7 @@ fn neutre_a_program_absent_from_the_tables_stays_undetermined_under_partial_hist
 }
 
 #[test]
-fn neutre_a_provenance_changes_no_level() {
+fn neutral_a_provenance_changes_no_level() {
     let key = key02(G_X);
     let mut a = base("complete");
     a["indexed_commitments"] = json!([record("key_hash", &hash160(&key), "pubkey_hash_index.bin")]);
@@ -160,7 +160,7 @@ fn inverse_the_tables_never_answer_for_a_p2mr_root_nor_a_structural_output() {
 }
 
 #[test]
-fn derive_every_lookup_kind_maps_to_the_table_of_the_index_document() {
+fn derived_every_lookup_kind_maps_to_the_table_of_the_index_document() {
     let expected = [
         ("key_hash", "pubkey_hash_index.bin", 20),
         ("wrapped_key_hash", "pubkey_hash_index.bin", 20),

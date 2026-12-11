@@ -67,7 +67,7 @@ fn schema_errors(r: &Report) -> Vec<String> {
 }
 
 #[test]
-fn passant_facts_from_a_remote_server_bring_a_warning_naming_it() {
+fn passing_facts_from_a_remote_server_bring_a_warning_naming_it() {
     let r = report_of(&facts(Some(provenance(true)), false));
     assert!(
         r.warnings
@@ -86,7 +86,7 @@ fn inverse_facts_from_the_user_s_own_server_bring_no_such_warning() {
 }
 
 #[test]
-fn neutre_the_provenance_changes_no_level_and_no_output() {
+fn neutral_the_provenance_changes_no_level_and_no_output() {
     let a = report_of(&facts(None, true));
     let b = report_of(&facts(Some(provenance(false)), true));
     assert_eq!(serde_json::to_value(&a.outputs).expect("a"), serde_json::to_value(&b.outputs).expect("b"));
@@ -94,7 +94,7 @@ fn neutre_the_provenance_changes_no_level_and_no_output() {
 }
 
 #[test]
-fn derive_a_report_with_a_provenance_and_an_index_record_meets_the_schema() {
+fn derived_a_report_with_a_provenance_and_an_index_record_meets_the_schema() {
     let r = report_of(&facts(Some(provenance(true)), true));
     let ev = &r.outputs[0].evidence;
     assert!(ev.iter().any(|e| matches!(e, EvidenceReport::DerivedIndexRecord { table, index_height: 100, .. } if table == "pubkey_hash_index.bin")), "{ev:?}");
@@ -104,7 +104,7 @@ fn derive_a_report_with_a_provenance_and_an_index_record_meets_the_schema() {
 }
 
 #[test]
-fn cassant_the_schema_refuses_a_report_whose_provenance_names_an_unknown_mode() {
+fn breaking_the_schema_refuses_a_report_whose_provenance_names_an_unknown_mode() {
     let r = report_of(&facts(Some(provenance(false)), false));
     let mut v = r.to_value();
     v["facts"]["provenance"]["mode"] = json!("rumour");

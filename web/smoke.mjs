@@ -1,14 +1,14 @@
 // The address-check site in a real browser (lot W1), on this machine only: builds web/dist, serves
 // it on 127.0.0.1, opens it in a headless Chrome driven over the DevTools protocol, and checks:
 //
-//   PASSANT  the module loads after its SHA-256 is checked; the three steps run with the example
+//   PASSING  the module loads after its SHA-256 is checked; the three steps run with the example
 //            addresses on this computer: the Taproot key is visible, the two others need the chain;
 //            in every language the address field is on the first screen of a laptop and a phone;
-//   CASSANT  a request to an origin the CSP does not list is refused by the browser;
-//   NEUTRE   the check on this computer sends no request beyond the site's own files;
+//   BREAKING  a request to an origin the CSP does not list is refused by the browser;
+//   NEUTRAL   the check on this computer sends no request beyond the site's own files;
 //   INVERSE  a private key typed as an address is refused, and the page does not repeat it; in
 //            the sixteen languages the module loads, Arabic and Hebrew run right to left;
-//   DÉRIVÉ   a new step takes the focus to its heading and brings the wizard on screen; no page
+//   DERIVED   a new step takes the focus to its heading and brings the wizard on screen; no page
 //            is wider than a desktop window or a phone, in any language, with the example
 //            addresses in step one; the pages write nothing to the console.
 //
@@ -145,7 +145,7 @@ const clickText = (text) => evaluate(`(() => { const el = [...document.querySele
 
 await open('index.html');
 const integrity = await evaluate(`[document.getElementById('integrity').className, document.getElementById('integrity').textContent]`);
-check(`PASSANT: the module loads in ${version.Browser} after its SHA-256 is checked`, integrity[0] === 'integrity' && integrity[1].includes('SHA-256'), integrity[1]);
+check(`PASSING: the module loads in ${version.Browser} after its SHA-256 is checked`, integrity[0] === 'integrity' && integrity[1].includes('SHA-256'), integrity[1]);
 await shoot('en-step1');
 
 const before = events.filter((e) => e.method === 'Network.requestWillBeSent').length;
@@ -158,38 +158,38 @@ await evaluate(`window.scrollTo({ top: document.body.scrollHeight, behavior: 'in
 await clickText(t.dyn.check_other.replace('{n}', '3'));
 await waitFor(`document.querySelector('.summary') !== null`);
 const back = await waitFor(`(() => { const top = document.querySelector('.wizard').getBoundingClientRect().top; return top >= 0 && top < window.innerHeight; })()`);
-check('DÉRIVÉ: a new step takes the focus to its heading and brings the wizard back on screen', focused === 'wizard-title' && back, JSON.stringify([focused, back]));
+check('DERIVED: a new step takes the focus to its heading and brings the wizard back on screen', focused === 'wizard-title' && back, JSON.stringify([focused, back]));
 const summary = await evaluate(`[document.querySelector('.summary-txt h2').textContent, [...document.querySelectorAll('.group h3')].map((h) => h.textContent)]`);
-check('PASSANT: the three steps run on this computer with the example addresses', summary[0] === t.dyn.summary_offline.replace('{visible}', '1').replace('{n}', '3')
+check('PASSING: the three steps run on this computer with the example addresses', summary[0] === t.dyn.summary_offline.replace('{visible}', '1').replace('{n}', '3')
   && summary[1].join('|') === `${t.levels.visible_short}1|${t.levels.chain_short}2`, JSON.stringify(summary));
 const after = events.filter((e) => e.method === 'Network.requestWillBeSent').slice(before);
-check('NEUTRE: the check on this computer sends no request', after.length === 0, after.map((e) => e.params.request.url).join(' '));
+check('NEUTRAL: the check on this computer sends no request', after.length === 0, after.map((e) => e.params.request.url).join(' '));
 await shoot('en-step3');
 await shoot('en-step3-phone', 390);
 await viewport(1280);
 // A key already visible: the results lead to the migration section.
 await click('.group.lv-visible .how-link');
 const moved = await waitFor(`(() => { const r = document.getElementById('move').getBoundingClientRect(); return r.top >= 0 && r.top < window.innerHeight / 2; })()`);
-check('PASSANT: from a key already visible, the results lead to how to move the coins', moved);
+check('PASSING: from a key already visible, the results lead to how to move the coins', moved);
 await evaluate(`document.querySelector('.wizard').scrollIntoView({ block: 'start', behavior: 'instant' })`);
 // Addresses left to the chain: checking them on a server is the main action, the list kept, and
 // starting again stays visible beside it.
 const offlineFoot = await evaluate(`[document.getElementById('on-server')?.classList.contains('btn-primary') === true, document.getElementById('restart')?.classList.contains('btn-secondary') === true]`);
 await click('#on-server');
 const onServer = await waitFor(`document.querySelector('.choice.on')?.textContent.includes(${JSON.stringify(t.wizard.server_title)}) && document.getElementById('check-btn')?.textContent.includes(${JSON.stringify(t.dyn.check_other.replace('{n}', '3'))})`);
-check('PASSANT: after the offline check, the addresses left to the chain go to a server in one click, the list kept', offlineFoot.every(Boolean) && onServer, JSON.stringify([offlineFoot, onServer]));
+check('PASSING: after the offline check, the addresses left to the chain go to a server in one click, the list kept', offlineFoot.every(Boolean) && onServer, JSON.stringify([offlineFoot, onServer]));
 // Step two with the server picker open fits a phone: nothing wider than the screen, nothing cut.
 await viewport(390);
 const fits = await evaluate(`(() => { const b = document.querySelector('.server-box'); return document.documentElement.scrollWidth <= window.innerWidth && b.scrollWidth <= b.clientWidth
   && [...document.querySelectorAll('.srv')].every((x) => x.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5); })()`);
-check('DÉRIVÉ: step two with the server picker fits a phone, nothing wider than the screen or cut', fits);
+check('DERIVED: step two with the server picker fits a phone, nothing wider than the screen or cut', fits);
 await viewport(1280);
 // Without the consent, Check says what is missing and asks nothing.
 const beforeConsent = events.filter((e) => e.method === 'Network.requestWillBeSent').length;
 await click('#check-btn');
 const hint = await waitFor(`document.getElementById('consent-hint')?.textContent === ${JSON.stringify(t.wizard.consent_needed)} && document.activeElement?.closest('.consent') !== null`);
 const askedNothing = events.filter((e) => e.method === 'Network.requestWillBeSent').length === beforeConsent;
-check('CASSANT: Check without the consent names the missing box, gives it the focus and sends nothing', hint && askedNothing, JSON.stringify([hint, askedNothing]));
+check('BREAKING: Check without the consent names the missing box, gives it the focus and sends nothing', hint && askedNothing, JSON.stringify([hint, askedNothing]));
 // Starting again brings back an empty first step.
 await clickText(t.wizard.offline_title);
 await clickText(t.dyn.check_other.replace('{n}', '3'));
@@ -224,17 +224,17 @@ if (process.env.SMOKE_LIVE) {
     else if (await evaluate(`document.querySelector('.group.lv-visible .group-head p') !== null`)) bad.push(`${base}: "move these coins" said over empty addresses`);
     else console.log(`     ${base}: 3 keys visible; genesis address ${got[2].includes(t.dyn.refused) ? 'left out by the server, shown from the address alone' : 'read'}`);
   }
-  check('PASSANT (live): every public server offered reads the examples in this browser, the genesis address shown from the address alone when refused', bad.length === 0, bad.join(' | '));
+  check('PASSING (live): every public server offered reads the examples in this browser, the genesis address shown from the address alone when refused', bad.length === 0, bad.join(' | '));
   const asked = events.filter((e) => e.method === 'Network.requestWillBeSent').slice(firstLive).map((e) => new URL(e.params.request.url).origin);
   const allowed = new Set([origin, ...bases.map((b) => new URL(b).origin)]);
-  check('NEUTRE (live): only the site and the servers offered were asked', asked.every((o) => allowed.has(o)), [...new Set(asked)].join(' '));
+  check('NEUTRAL (live): only the site and the servers offered were asked', asked.every((o) => allowed.has(o)), [...new Set(asked)].join(' '));
   await shoot('en-live');
 }
 
 // Console output of the pages' own work, taken before the probe below (whose refusal the browser logs).
 const consoleCalls = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
 const refused = await evaluate(`fetch('https://example.org/').then(() => 'answered', (e) => 'refused')`);
-check('CASSANT: a request to an origin the CSP does not list is refused', refused === 'refused');
+check('BREAKING: a request to an origin the CSP does not list is refused', refused === 'refused');
 
 await open('index.html');
 await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ${JSON.stringify(WIF)}; i.dispatchEvent(new Event('input')); return true; })()`);
@@ -249,14 +249,14 @@ const TYPO = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyX';
 await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ${JSON.stringify(TYPO)}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
 await sleep(200);
 const typo = await evaluate(`[document.querySelector('.field input').value, [...document.querySelectorAll('.refusal')].map((r) => r.textContent)]`);
-check('CASSANT: a mistyped address is refused and stays in the field to be corrected', typo[0] === TYPO && typo[1].join('|') === t.dyn.not_address, JSON.stringify(typo));
+check('BREAKING: a mistyped address is refused and stays in the field to be corrected', typo[0] === TYPO && typo[1].join('|') === t.dyn.not_address, JSON.stringify(typo));
 // A list pasted with three faults says each of them, and adds the rest.
 await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ''; const d = new DataTransfer();
   d.setData('text', ['bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr', 'not-an-address', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu', 'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl'].join('\\n'));
   i.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
 await sleep(200);
 const pasted = await evaluate(`[document.querySelectorAll('#wizard-body .card').length, [...document.querySelectorAll('.refusal')].map((r) => r.textContent).sort()]`);
-check('DÉRIVÉ: a pasted list with three faults says each of them and adds the two good addresses', pasted[0] === 2 && pasted[1].join('|') === [t.dyn.not_address, t.dyn.other_network, t.dyn.duplicate].sort().join('|'), JSON.stringify(pasted));
+check('DERIVED: a pasted list with three faults says each of them and adds the two good addresses', pasted[0] === 2 && pasted[1].join('|') === [t.dyn.not_address, t.dyn.other_network, t.dyn.duplicate].sort().join('|'), JSON.stringify(pasted));
 
 // Every language: its module loads, it runs in its direction, and with the example addresses in
 // step one it is no wider than a desktop window or a phone.
@@ -288,10 +288,10 @@ for (const lang of LANGUAGES) {
   await shoot(`${lang}-phone`, 390);
 }
 check('INVERSE: in the sixteen languages the module loads, Arabic and Hebrew right to left, the others left to right', wrongDir.length === 0, wrongDir.join(' '));
-check('DÉRIVÉ: no page is wider than a desktop window or a phone, and its header holds on one line, in any language', wide.length === 0, wide.join(' '));
-check('PASSANT: in every language the address field is on the first screen of a laptop (1280 by 800) and of a phone', low.length === 0, low.join(' '));
+check('DERIVED: no page is wider than a desktop window or a phone, and its header holds on one line, in any language', wide.length === 0, wide.join(' '));
+check('PASSING: in every language the address field is on the first screen of a laptop (1280 by 800) and of a phone', low.length === 0, low.join(' '));
 const consoleAfter = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
-check('DÉRIVÉ: the pages write nothing to the console', consoleCalls.length === 0 && consoleAfter.length === consoleCalls.length,
+check('DERIVED: the pages write nothing to the console', consoleCalls.length === 0 && consoleAfter.length === consoleCalls.length,
   consoleAfter.map((e) => JSON.stringify(e.params).slice(0, 200)).join(' '));
 
 ws.close();

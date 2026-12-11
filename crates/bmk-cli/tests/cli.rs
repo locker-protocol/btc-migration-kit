@@ -1,6 +1,6 @@
-//! The `bmk` command line, five test classes: `passant`, `cassant` (every
-//! refusal has its exit code and never repeats a secret), `neutre`, `inverse`,
-//! `derive` (the written report agrees with the schema, its digest and the
+//! The `bmk` command line, five test classes: `passing`, `breaking` (every
+//! refusal has its exit code and never repeats a secret), `neutral`, `inverse`,
+//! `derived` (the written report agrees with the schema, its digest and the
 //! examples).
 //!
 //! Temporary files go under Cargo's per-target temporary directory.
@@ -173,7 +173,7 @@ fn example_files() -> (String, String) {
 }
 
 #[test]
-fn derive_examples_are_current_and_scan_as_documented() {
+fn derived_examples_are_current_and_scan_as_documented() {
     let (facts, addresses) = example_files();
     let facts_path = examples_dir().join("regtest-facts.json");
     let addresses_path = examples_dir().join("regtest-addresses.txt");
@@ -225,9 +225,9 @@ fn write_examples_to_tmp(test: &str) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-fn passant_scan_writes_the_report_and_a_summary() {
-    let (f, a) = write_examples_to_tmp("passant_scan_writes_the_report_and_a_summary");
-    let out = tmp("passant-report.json");
+fn passing_scan_writes_the_report_and_a_summary() {
+    let (f, a) = write_examples_to_tmp("passing_scan_writes_the_report_and_a_summary");
+    let out = tmp("passing-report.json");
     let o = bmk(&[
         "scan",
         "--network",
@@ -278,8 +278,8 @@ fn synthetic_vectors(expected: &str) -> Value {
 }
 
 #[test]
-fn cassant_every_refusal_has_its_exit_code_and_repeats_no_secret() {
-    let (f, a) = write_examples_to_tmp("cassant_every_refusal_has_its_exit_code_and_repeats_no_secret");
+fn breaking_every_refusal_has_its_exit_code_and_repeats_no_secret() {
+    let (f, a) = write_examples_to_tmp("breaking_every_refusal_has_its_exit_code_and_repeats_no_secret");
     let (f, a) = (f.to_str().unwrap().to_string(), a.to_str().unwrap().to_string());
     // Usage: no input, bad network, zero or oversize gap limit, unknown option.
     assert_eq!(code(&bmk(&["scan", "--network", "regtest", "--facts", &f])), 2);
@@ -338,9 +338,9 @@ fn cassant_every_refusal_has_its_exit_code_and_repeats_no_secret() {
 }
 
 #[test]
-fn cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated() {
+fn breaking_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated() {
     let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let (f, a) = write_examples_to_tmp("cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated");
+    let (f, a) = write_examples_to_tmp("breaking_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated");
     let (f, a) = (f.to_str().unwrap().to_string(), a.to_str().unwrap().to_string());
     let seed = tmp("seed.txt");
     std::fs::write(&seed, format!("{phrase}\n")).unwrap();
@@ -390,9 +390,9 @@ fn cassant_a_recovery_phrase_given_anywhere_is_refused_and_never_repeated() {
 }
 
 #[test]
-fn neutre_file_and_standard_output_reports_are_identical() {
-    let (f, a) = write_examples_to_tmp("neutre_file_and_standard_output_reports_are_identical");
-    let out = tmp("neutre-report.json");
+fn neutral_file_and_standard_output_reports_are_identical() {
+    let (f, a) = write_examples_to_tmp("neutral_file_and_standard_output_reports_are_identical");
+    let out = tmp("neutral-report.json");
     let args = ["scan", "--network", "regtest", "--facts", f.to_str().unwrap(), "--addresses", a.to_str().unwrap()];
     let to_stdout = bmk(&args);
     assert_eq!(code(&to_stdout), 0);
@@ -417,8 +417,8 @@ fn inverse_help_and_version_print_no_report() {
 }
 
 #[test]
-fn derive_outputs_of_the_tool_carry_no_word_of_assurance() {
-    let (f, a) = write_examples_to_tmp("derive_outputs_of_the_tool_carry_no_word_of_assurance");
+fn derived_outputs_of_the_tool_carry_no_word_of_assurance() {
+    let (f, a) = write_examples_to_tmp("derived_outputs_of_the_tool_carry_no_word_of_assurance");
     let o = bmk(&["scan", "--network", "regtest", "--facts", f.to_str().unwrap(), "--addresses", a.to_str().unwrap()]);
     assert_eq!(code(&o), 0);
     let report: Value = serde_json::from_slice(&o.stdout).unwrap();
@@ -432,7 +432,7 @@ fn derive_outputs_of_the_tool_carry_no_word_of_assurance() {
 }
 
 #[test]
-fn derive_bmk_vectors_runs_the_145_embedded_reference_vectors() {
+fn derived_bmk_vectors_runs_the_145_embedded_reference_vectors() {
     let v = bmk(&["vectors"]);
     assert_eq!(v.status.code(), Some(0), "{}", stderr(&v));
     assert!(stderr(&v).contains("reference vectors, embedded (commit 148e9618): 145 run"), "{}", stderr(&v));
@@ -440,7 +440,7 @@ fn derive_bmk_vectors_runs_the_145_embedded_reference_vectors() {
 }
 
 #[test]
-fn passant_report_pdf_writes_the_pdf_of_a_report_and_cassant_refuses_an_edited_one() {
+fn passing_report_pdf_writes_the_pdf_of_a_report_and_cassant_refuses_an_edited_one() {
     let report = tmp("pdf-report.json");
     let facts = examples_dir().join("regtest-facts.json");
     let addresses = examples_dir().join("regtest-addresses.txt");
@@ -561,7 +561,7 @@ fn scan_coldcard(name: &str, export: &Value, setup: Option<&str>, addresses: &[&
 }
 
 #[test]
-fn passant_a_coldcard_export_and_its_multisig_setup_file_are_scanned_together() {
+fn passing_a_coldcard_export_and_its_multisig_setup_file_are_scanned_together() {
     let device = coldcard_keys("m/48h/0h/0h/2h")[0].1;
     let (export, setup, first, wallet_first) = coldcard_files(&device);
     let o = scan_coldcard("cc-both", &export, Some(&setup), &[&first, &wallet_first]);
@@ -594,7 +594,7 @@ fn inverse_without_its_setup_file_the_export_s_multisig_section_is_named_in_a_wa
 }
 
 #[test]
-fn cassant_a_setup_file_that_gives_the_device_another_key_is_refused_with_exit_3() {
+fn breaking_a_setup_file_that_gives_the_device_another_key_is_refused_with_exit_3() {
     let stranger = coldcard_keys("m/48h/0h/1h/2h")[1].1;
     let (export, setup, first, _) = coldcard_files(&stranger);
     let o = scan_coldcard("cc-contradiction", &export, Some(&setup), &[&first]);

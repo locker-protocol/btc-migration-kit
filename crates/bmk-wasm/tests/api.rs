@@ -1,13 +1,13 @@
 //! The functions behind the WebAssembly exports, natively (lot L1d1). The module itself, built by
 //! wasm/build.mjs, is held to `bmk scan` byte for byte by wasm/module.test.mjs.
 //!
-//!   passant  the packaged regtest example scans into the report bmk-scan writes, six outputs;
-//!   cassant  a secret in the list, a list of another network, facts of another network, an unknown
+//!   passing  the packaged regtest example scans into the report bmk-scan writes, six outputs;
+//!   breaking  a secret in the list, a list of another network, facts of another network, an unknown
 //!            network: refused by name, and no refusal repeats the input;
-//!   neutre   the same inputs give the same report; the module says what it is (BIP versions, tables);
+//!   neutral   the same inputs give the same report; the module says what it is (BIP versions, tables);
 //!   inverse  the parsed list gives back the addresses and the scripts one by one, and a single address
 //!            classified alone gets the level the scan gives it;
-//!   derive   the report's two SHA-256 are those of the two texts, and the label is the command line's.
+//!   derived  the report's two SHA-256 are those of the two texts, and the label is the command line's.
 
 use bmk_wasm::api;
 
@@ -24,7 +24,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 #[test]
-fn passant_the_regtest_example_scans_into_the_kits_report() {
+fn passing_the_regtest_example_scans_into_the_kits_report() {
     let text = api::scan_address_list(FACTS, ADDRESSES, "regtest").unwrap();
     assert!(text.ends_with('\n'), "the command line ends its report with a newline");
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -34,7 +34,7 @@ fn passant_the_regtest_example_scans_into_the_kits_report() {
 }
 
 #[test]
-fn cassant_secrets_other_networks_and_unknown_networks_are_refused_by_name() {
+fn breaking_secrets_other_networks_and_unknown_networks_are_refused_by_name() {
     let wif = "cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA";
     let refused = api::scan_address_list(FACTS, &format!("{wif}\n"), "regtest").unwrap_err();
     assert!(refused.starts_with("input refused:"), "{refused}");
@@ -53,7 +53,7 @@ fn cassant_secrets_other_networks_and_unknown_networks_are_refused_by_name() {
 }
 
 #[test]
-fn neutre_the_same_inputs_give_the_same_report_and_the_module_says_what_it_is() {
+fn neutral_the_same_inputs_give_the_same_report_and_the_module_says_what_it_is() {
     assert_eq!(
         api::scan_address_list(FACTS, ADDRESSES, "regtest"),
         api::scan_address_list(FACTS, ADDRESSES, "regtest")
@@ -80,7 +80,7 @@ fn inverse_the_parsed_list_gives_back_each_address_and_one_address_classifies_as
 }
 
 #[test]
-fn derive_the_report_names_the_hashes_of_its_two_texts_and_the_command_lines_label() {
+fn derived_the_report_names_the_hashes_of_its_two_texts_and_the_command_lines_label() {
     let text = serde_json::to_string(&report()).unwrap();
     assert!(text.contains(&sha256_hex(FACTS.as_bytes())), "the facts' SHA-256");
     assert!(text.contains(&sha256_hex(ADDRESSES.as_bytes())), "the list's SHA-256");

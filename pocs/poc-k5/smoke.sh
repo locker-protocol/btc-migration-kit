@@ -32,7 +32,7 @@ mkdir -p "$OUT"
 K5="$HERE/target/release/k5"
 
 cli() { sh "$HERE/node.sh" cli "$@"; }
-# Every check that passed is printed with its class (PASSANT, CASSANT, NEUTRE, INVERSE, DERIVE); a
+# Every check that passed is printed with its class (PASSING, BREAKING, NEUTRAL, INVERSE, DERIVED); a
 # failed one stops the run.
 classes=""
 ok() { echo "ok   $*"; classes="$classes ${1%%:*}"; }
@@ -60,22 +60,22 @@ cargo build --quiet --release --locked -j 4 --manifest-path "$HERE/Cargo.toml"
 
 echo "== 1. BIP 360 vectors ($VEC)"
 "$K5" vectors "$VEC" | tee "$OUT/vectors.txt" || fail "vectors"
-ok "DERIVE: the P2MR construction and spends match the three BIP 360 vector files"
+ok "DERIVED: the P2MR construction and spends match the three BIP 360 vector files"
 
 echo "== 2. fresh regtest node"
 docker image inspect poc-k5-node:58fcec0 >/dev/null 2>&1 || fail "no image: run node.sh fetch and node.sh build"
 sh "$HERE/node.sh" down
 sh "$HERE/node.sh" up
-ok "PASSANT: node $(cli getnetworkinfo | jq -r .subversion), image $(docker image inspect -f '{{.Id}}' poc-k5-node:58fcec0 | cut -c1-19)"
+ok "PASSING: node $(cli getnetworkinfo | jq -r .subversion), image $(docker image inspect -f '{{.Id}}' poc-k5-node:58fcec0 | cut -c1-19)"
 "$K5" describe > "$OUT/trees.json"
 MINER=$(jq -r .miner_address "$OUT/trees.json")
 jq -e '.tree0_refused_for_receiving != null' "$OUT/trees.json" >/dev/null || fail "a depth-zero tree was not refused"
-ok "CASSANT: this POC refuses a one-leaf tree for receiving: $(jq -r .tree0_refused_for_receiving "$OUT/trees.json")"
+ok "BREAKING: this POC refuses a one-leaf tree for receiving: $(jq -r .tree0_refused_for_receiving "$OUT/trees.json")"
 cli createp2mraddress "$(jq -c .createp2mraddress_leaves "$OUT/trees.json")" > "$OUT/node-tree.json"
 "$K5" compare-node-tree "$OUT/node-tree.json" > "$OUT/compare-node-tree.txt" || fail "the node and k5 build tree 1 differently"
 sed 's/^/     node and k5: /' "$OUT/compare-node-tree.txt"
-ok "DERIVE: the node's createp2mraddress and k5 give the same address, root and control blocks"
-ok "CASSANT: the node refuses one leaf too: $(expect_rpc_error 'at least two leaves' createp2mraddress "$(jq -c '.createp2mraddress_leaves[:1]' "$OUT/trees.json")")"
+ok "DERIVED: the node's createp2mraddress and k5 give the same address, root and control blocks"
+ok "BREAKING: the node refuses one leaf too: $(expect_rpc_error 'at least two leaves' createp2mraddress "$(jq -c '.createp2mraddress_leaves[:1]' "$OUT/trees.json")")"
 
 echo "== 3. create the P2MR outputs"
 cli generatetoaddress 101 "$MINER" >/dev/null
@@ -95,7 +95,7 @@ done
 T1=$(jq -r .tree1.address "$OUT/trees.json")
 [ "$(jq -r .scriptPubKey.address "$OUT/fund-out-0.json")" = "$T1" ] || fail "output 0 address"
 [ "$(jq -r .scriptPubKey.address "$OUT/fund-out-1.json")" = "$T1" ] || fail "output 1 address"
-ok "PASSANT: funding $FUND_TXID confirmed: 5 outputs of type witness_v2_p2mr, tree 1 at $T1 (twice)"
+ok "PASSING: funding $FUND_TXID confirmed: 5 outputs of type witness_v2_p2mr, tree 1 at $T1 (twice)"
 
 echo "== 4. spend tree 1 through leaf B (depth 2, Schnorr)"
 for case in "wrong-key|Signature|Invalid Schnorr signature" \
@@ -112,10 +112,10 @@ for case in "wrong-key|Signature|Invalid Schnorr signature" \
     jq -e --arg r "$reason" '.[0].allowed == false and (.[0]["reject-reason"] | contains($r))' \
         "$OUT/mempool-$variant.json" >/dev/null || fail "$variant: mempool $(cat "$OUT/mempool-$variant.json")"
     block=$(expect_rpc_error "block-script-verify-flag-failed ($reason)" generateblock "$MINER" "[\"$hex\"]")
-    ok "CASSANT: $variant: k5 says Invalid($class); mempool: $(jq -r '.[0]["reject-reason"]' "$OUT/mempool-$variant.json"); block: $block"
+    ok "BREAKING: $variant: k5 says Invalid($class); mempool: $(jq -r '.[0]["reject-reason"]' "$OUT/mempool-$variant.json"); block: $block"
 done
 [ -n "$(cli gettxout "$FUND_TXID" 0)" ] || fail "a refused witness spent output 0"
-ok "NEUTRE: the three refused witnesses changed nothing: output 0 is still unspent"
+ok "NEUTRAL: the three refused witnesses changed nothing: output 0 is still unspent"
 "$K5" spend "$FUND_TXID:0" 100000000 good > "$OUT/spend-good.json"
 "$K5" spend "$FUND_TXID:0" 100000000 unsigned > "$OUT/spend-unsigned.json"
 jq -r .verifier "$OUT/spend-good.json" | grep -q '^Valid(' || fail "good: k5 verifier"
@@ -126,7 +126,7 @@ NODE_HEX=$(cli signp2mrspend "$(jq -r .unsigned_hex "$OUT/spend-unsigned.json")"
     "$(jq -r .leaf_script "$OUT/spend-good.json")" "$(jq -r .control_block "$OUT/spend-good.json")" \
     "$(jq -r .test_key_hex "$OUT/spend-good.json")" | jq -r .hex)
 [ "$NODE_HEX" = "$GOOD_HEX" ] || fail "the node's signp2mrspend gives another transaction"
-ok "DERIVE: the node's signp2mrspend gives the same signed transaction, byte for byte"
+ok "DERIVED: the node's signp2mrspend gives the same signed transaction, byte for byte"
 cli testmempoolaccept "[\"$GOOD_HEX\"]" > "$OUT/mempool-good.json"
 jq -e '.[0].allowed' "$OUT/mempool-good.json" >/dev/null || fail "good: $(cat "$OUT/mempool-good.json")"
 cli sendrawtransaction "$GOOD_HEX" >/dev/null
@@ -134,7 +134,7 @@ cli generatetoaddress 1 "$MINER" >/dev/null
 [ -z "$(cli gettxout "$FUND_TXID" 0)" ] || fail "output 0 still unspent"
 cli getrawtransaction "$GOOD_TXID" 2 > "$OUT/spend-good-confirmed.json"
 jq -e '.confirmations == 1' "$OUT/spend-good-confirmed.json" >/dev/null || fail "spend not confirmed"
-ok "PASSANT: spend $GOOD_TXID mined: witness $(jq -r '.vin[0].txinwitness | map(length / 2 | tostring) | join("+")' "$OUT/spend-good-confirmed.json") bytes, vsize $(jq .vsize "$OUT/spend-good-confirmed.json")"
+ok "PASSING: spend $GOOD_TXID mined: witness $(jq -r '.vin[0].txinwitness | map(length / 2 | tostring) | join("+")' "$OUT/spend-good-confirmed.json") bytes, vsize $(jq .vsize "$OUT/spend-good-confirmed.json")"
 
 echo "== 5. two leaves spent with no signature: depth zero, and the placeholder of the PQC vectors"
 "$K5" spend-depth-zero "$FUND_TXID:2" 10000000 > "$OUT/spend-depth-zero.json"
@@ -144,7 +144,7 @@ cli testmempoolaccept "[\"$D0_HEX\"]" | jq -e '.[0].allowed' >/dev/null || fail 
 cli sendrawtransaction "$D0_HEX" >/dev/null
 cli generatetoaddress 1 "$MINER" >/dev/null
 [ -z "$(cli gettxout "$FUND_TXID" 2)" ] || fail "output 2 still unspent"
-ok "CASSANT: trap proven: depth-zero output spent with witness [script, c1] and no signature: accepted and mined"
+ok "BREAKING: trap proven: depth-zero output spent with witness [script, c1] and no signature: accepted and mined"
 "$K5" spend-placeholder "$FUND_TXID:4" 30000000 > "$OUT/spend-placeholder.json"
 jq -r .verifier "$OUT/spend-placeholder.json" | grep -q '^Valid("OP_SUCCESSx' || fail "placeholder: k5 verifier"
 PH_HEX=$(jq -r .hex "$OUT/spend-placeholder.json")
@@ -153,7 +153,7 @@ jq -e '.[0].allowed == false and (.[0]["reject-reason"] | contains("OP_SUCCESSx 
     "$OUT/mempool-placeholder.json" >/dev/null || fail "placeholder: mempool $(cat "$OUT/mempool-placeholder.json")"
 cli generateblock "$MINER" "[\"$PH_HEX\"]" >/dev/null || fail "placeholder: the block was refused"
 [ -z "$(cli gettxout "$FUND_TXID" 4)" ] || fail "output 4 still unspent"
-ok "CASSANT: trap proven: placeholder leaf (32 bytes then OP_SUCCESS127), no signature: mempool says $(jq -r '.[0]["reject-reason"]' "$OUT/mempool-placeholder.json"); a block takes it"
+ok "BREAKING: trap proven: placeholder leaf (32 bytes then OP_SUCCESS127), no signature: mempool says $(jq -r '.[0]["reject-reason"]' "$OUT/mempool-placeholder.json"); a block takes it"
 
 echo "== 6. the kit replays the chain"
 docker exec poc-k5-node sh -c 'n=$(bitcoin-cli -regtest getblockcount); h=0
@@ -166,12 +166,12 @@ jq -e --arg o "$FUND_TXID:3" '.p2mr_unspent[] | select(.outpoint == $o) | .level
     "$OUT/inspect.json" >/dev/null || fail "tree 2 output"
 jq -e '(.p2mr_unspent | length) == 2 and (.revealed_leaves | length) == 3 and all(.revealed_leaves[]; .root_from_leaf == .spent_program)' \
     "$OUT/inspect.json" >/dev/null || fail "replay"
-ok "PASSANT: the kit classes the reused tree 1 output EXPOSED_AT_REST (revealed leaf and path)"
+ok "PASSING: the kit classes the reused tree 1 output EXPOSED_AT_REST (revealed leaf and path)"
 ok "INVERSE: the tree 2 output, whose leaves were never revealed, stays EXPOSED_ON_SPEND"
-ok "DERIVE: $(jq -r '.tip as $t | "tip \($t), unspent P2MR outputs: " + ([.p2mr_unspent[] | "output \(.outpoint | split(":") | .[1]) \(.level)"] | join(", "))' "$OUT/inspect.json"); $(jq -r '[.revealed_leaves[] | "leaf at depth \(.depth) gives the root"] | join("; ")' "$OUT/inspect.json")"
+ok "DERIVED: $(jq -r '.tip as $t | "tip \($t), unspent P2MR outputs: " + ([.p2mr_unspent[] | "output \(.outpoint | split(":") | .[1]) \(.level)"] | join(", "))' "$OUT/inspect.json"); $(jq -r '[.revealed_leaves[] | "leaf at depth \(.depth) gives the root"] | join("; ")' "$OUT/inspect.json")"
 
 if [ "${K5_KEEP:-0}" != 1 ]; then sh "$HERE/node.sh" down; fi
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) fail "class $c has no case" ;;

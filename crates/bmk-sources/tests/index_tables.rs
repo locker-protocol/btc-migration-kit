@@ -24,7 +24,7 @@ fn evidence() -> EvidenceIndex {
 }
 
 #[test]
-fn passant_commitments_funded_as_their_type_are_kept_and_read_back_from_the_written_tables() {
+fn passing_commitments_funded_as_their_type_are_kept_and_read_back_from_the_written_tables() {
     let (k1, k2) = (hash160(&key(1)), hash160(&key(2)));
     let w3 = p2sh_p2wpkh_hash(&hash160(&key(3)));
     let s = script();
@@ -41,7 +41,7 @@ fn passant_commitments_funded_as_their_type_are_kept_and_read_back_from_the_writ
     assert_eq!(built.script_hash_20.len(), 2);
     assert_eq!(built.script_hash_32.iter().copied().collect::<Vec<_>>(), [sha(&s)]);
 
-    let dir = new_dir("index-tables-passant");
+    let dir = new_dir("index-tables-passing");
     write_tables(&dir, &built, 9).expect("written");
     let mut tables = IndexTables::open(&dir).expect("the reader accepts them");
     assert_eq!(tables.height(), 9);
@@ -51,7 +51,7 @@ fn passant_commitments_funded_as_their_type_are_kept_and_read_back_from_the_writ
 }
 
 #[test]
-fn cassant_a_commitment_funded_as_another_type_or_never_published_is_not_kept() {
+fn breaking_a_commitment_funded_as_another_type_or_never_published_is_not_kept() {
     let (k1, w1) = (hash160(&key(1)), p2sh_p2wpkh_hash(&hash160(&key(1))));
     let s = script();
     let mut funded = Funded::default();
@@ -63,7 +63,7 @@ fn cassant_a_commitment_funded_as_another_type_or_never_published_is_not_kept() 
     assert_eq!(build_tables(evidence().lookups(), &funded), BuiltTables::default());
 
     // Tables are written only into a new or empty directory; what is there is left alone.
-    let dir = new_dir("index-tables-cassant");
+    let dir = new_dir("index-tables-breaking");
     std::fs::create_dir_all(&dir).expect("dir");
     std::fs::write(dir.join("notes.txt"), "mine").expect("file");
     let err = write_tables(&dir, &BuiltTables::default(), 1).expect_err("refused");
@@ -108,7 +108,7 @@ fn cassant_a_commitment_funded_as_another_type_or_never_published_is_not_kept() 
 }
 
 #[test]
-fn neutre_the_same_evidence_gives_the_same_files_whatever_the_order_of_the_outputs() {
+fn neutral_the_same_evidence_gives_the_same_files_whatever_the_order_of_the_outputs() {
     let s = script();
     let spks = [p2pkh(&hash160(&key(1))), p2wsh(&sha(&s)), p2sh(&hash160(&s)), p2wpkh(&hash160(&key(2)))];
     let mut forward = Funded::default();
@@ -121,7 +121,7 @@ fn neutre_the_same_evidence_gives_the_same_files_whatever_the_order_of_the_outpu
     assert_eq!(a, b);
     assert_eq!(e.lookup_count(), lookups_before);
 
-    let (d1, d2) = (new_dir("index-tables-neutre-1"), new_dir("index-tables-neutre-2"));
+    let (d1, d2) = (new_dir("index-tables-neutral-1"), new_dir("index-tables-neutral-2"));
     assert_eq!(write_tables(&d1, &a, 9).expect("1"), write_tables(&d2, &b, 9).expect("2"));
     for name in ["pubkey_hash_index.bin", "script_hash_index_20.bin", "script_hash_index_32.bin", "SHA256SUMS"] {
         assert_eq!(std::fs::read(d1.join(name)).expect("1"), std::fs::read(d2.join(name)).expect("2"), "{name}");
@@ -149,9 +149,9 @@ fn inverse_a_written_table_changed_by_one_byte_is_refused_and_a_hash_funded_twic
 }
 
 #[test]
-fn derive_the_index_of_a_stored_chain_writes_tables_of_its_own_spends_only() {
+fn derived_the_index_of_a_stored_chain_writes_tables_of_its_own_spends_only() {
     let (k1, k2, s) = (hash160(&key(1)), hash160(&key(2)), script());
-    let index_dir = new_dir("index-tables-derive-index");
+    let index_dir = new_dir("index-tables-derived-index");
     two_block_chain(&index_dir);
     let replayed = Store::open(&index_dir).expect("store").replay(Network::Regtest).expect("replay");
     let built = replayed.tables();
@@ -159,7 +159,7 @@ fn derive_the_index_of_a_stored_chain_writes_tables_of_its_own_spends_only() {
     assert_eq!(built.script_hash_20.iter().copied().collect::<Vec<_>>(), [hash160(&s)]);
     assert!(built.script_hash_32.is_empty());
 
-    let out = new_dir("index-tables-derive-out");
+    let out = new_dir("index-tables-derived-out");
     let digests = write_tables(&out, &built, replayed.tip.height).expect("written");
     for t in [Table::PubkeyHash, Table::ScriptHash20, Table::ScriptHash32] {
         let bytes = std::fs::read(out.join(t.file_name())).expect("table");
@@ -181,7 +181,7 @@ fn derive_the_index_of_a_stored_chain_writes_tables_of_its_own_spends_only() {
 }
 
 #[test]
-fn derive_every_lookup_kind_goes_to_its_table() {
+fn derived_every_lookup_kind_goes_to_its_table() {
     // One value per kind, funded as every type it could match.
     let v20 = [4u8; 20];
     let v32 = [5u8; 32];
@@ -215,7 +215,7 @@ fn index_tables_cmd(args: &[&str]) -> (i32, String) {
 }
 
 #[test]
-fn passant_index_tables_writes_the_tables_of_the_stored_chain_and_tables_reads_them() {
+fn passing_index_tables_writes_the_tables_of_the_stored_chain_and_tables_reads_them() {
     let index_dir = new_dir("index-tables-cli-index");
     two_block_chain(&index_dir);
     let out = new_dir("index-tables-cli-out");
@@ -235,16 +235,16 @@ fn passant_index_tables_writes_the_tables_of_the_stored_chain_and_tables_reads_t
 }
 
 #[test]
-fn cassant_index_tables_refuses_no_network_an_empty_index_and_a_used_directory() {
-    let index_dir = new_dir("index-tables-cli-cassant-index");
+fn breaking_index_tables_refuses_no_network_an_empty_index_and_a_used_directory() {
+    let index_dir = new_dir("index-tables-cli-breaking-index");
     two_block_chain(&index_dir);
-    let out = new_dir("index-tables-cli-cassant-out");
+    let out = new_dir("index-tables-cli-breaking-out");
     let (i, o) = (index_dir.to_str().expect("path"), out.to_str().expect("path"));
 
     let (code, _) = index_tables_cmd(&["--index-dir", i, "--out", o]);
     assert_eq!(code, 2, "no --network is a usage error");
 
-    let empty = new_dir("index-tables-cli-cassant-empty");
+    let empty = new_dir("index-tables-cli-breaking-empty");
     let (code, err) =
         index_tables_cmd(&["--index-dir", empty.to_str().expect("path"), "--network", "regtest", "--out", o]);
     assert_eq!(code, 4, "{err}");
@@ -282,12 +282,12 @@ fn inverse_tables_at_a_lower_height_hold_only_what_was_published_by_then() {
 }
 
 #[test]
-fn cassant_a_height_past_the_index_or_not_a_number_is_refused() {
-    let index_dir = new_dir("index-tables-height-cassant");
+fn breaking_a_height_past_the_index_or_not_a_number_is_refused() {
+    let index_dir = new_dir("index-tables-height-breaking");
     two_block_chain(&index_dir);
     let err = Store::open(&index_dir).expect("store").replay_to(Network::Regtest, Some(2)).err().expect("refused");
     assert!(err.contains("height 2 is past the index's tip, 1"), "{err}");
-    let out = new_dir("index-tables-height-cassant-out");
+    let out = new_dir("index-tables-height-breaking-out");
     let (i, o) = (index_dir.to_str().expect("path"), out.to_str().expect("path"));
     let (code, err) = index_tables_cmd(&["--index-dir", i, "--network", "regtest", "--out", o, "--height", "2"]);
     assert_eq!(code, 4, "{err}");
@@ -306,7 +306,7 @@ fn filter_build_cmd(args: &[&str]) -> (i32, String) {
 }
 
 #[test]
-fn passant_the_filter_of_a_stored_chain_holds_what_its_tables_hold_with_the_publishing_height() {
+fn passing_the_filter_of_a_stored_chain_holds_what_its_tables_hold_with_the_publishing_height() {
     use bmk_sources::filter::FilterFile;
 
     let index_dir = new_dir("filter-build-index");
@@ -333,10 +333,10 @@ fn passant_the_filter_of_a_stored_chain_holds_what_its_tables_hold_with_the_publ
 }
 
 #[test]
-fn cassant_filter_build_refuses_an_existing_file_a_bad_width_and_a_height_past_the_index() {
-    let index_dir = new_dir("filter-build-cassant-index");
+fn breaking_filter_build_refuses_an_existing_file_a_bad_width_and_a_height_past_the_index() {
+    let index_dir = new_dir("filter-build-breaking-index");
     two_block_chain(&index_dir);
-    let out = new_dir("filter-build-cassant-out").with_extension("bmkbf");
+    let out = new_dir("filter-build-breaking-out").with_extension("bmkbf");
     let _ = std::fs::remove_file(&out);
     let (i, o) = (index_dir.to_str().expect("path"), out.to_str().expect("path"));
     let (code, _) = filter_build_cmd(&["--index-dir", i, "--network", "regtest", "--out", o, "--fp-bits", "12"]);
@@ -351,7 +351,7 @@ fn cassant_filter_build_refuses_an_existing_file_a_bad_width_and_a_height_past_t
 }
 
 #[test]
-fn derive_the_filter_also_holds_a_p2mr_root_revealed_by_its_spend_which_the_tables_leave_out() {
+fn derived_the_filter_also_holds_a_p2mr_root_revealed_by_its_spend_which_the_tables_leave_out() {
     use bmk_core::leaf::RevealedLeaf;
 
     // Block 0 pays a P2MR output whose single leaf is `<key 13> OP_CHECKSIG`; block 1 spends it

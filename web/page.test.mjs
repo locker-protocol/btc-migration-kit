@@ -3,19 +3,19 @@
 //
 //   node --test web/page.test.mjs
 //
-//   PASSANT  offline, a Taproot key is visible and a hash needs the chain; facts read from a (fake)
+//   PASSING  offline, a Taproot key is visible and a hash needs the chain; facts read from a (fake)
 //            Esplora are accepted by the module, and an address whose key another checked address's
 //            spend published comes out visible; every language's page is built, in its language, with
 //            its address, its alternates and its structured data;
-//   CASSANT  a server that fails, answers too much, answers another shape or whose tip moves gives no
+//   BREAKING  a server that fails, answers too much, answers another shape or whose tip moves gives no
 //            facts; a private key is refused unrepeated; a template asking for a text no language has,
 //            and a language missing a text, are refused;
-//   NEUTRE   two builds are identical; every page carries the same CSP, which opens the listed servers
+//   NEUTRAL   two builds are identical; every page carries the same CSP, which opens the listed servers
 //            only; the offline rows are computed without any fetch;
 //   INVERSE  the same hash says "check on the chain" offline and "not known" after a reading that shows
 //            nothing; plurals follow each language's rules; right to left for Arabic and Hebrew only;
 //            every page links to the fifteen others and marks itself;
-//   DÉRIVÉ   the sitemap names every page with every alternate; no page loads anything from another
+//   DERIVED   the sitemap names every page with every alternate; no page loads anything from another
 //            origin; no file says a name or a word the kit keeps out; every language passes its check.
 
 import { test } from 'node:test';
@@ -88,7 +88,7 @@ const page = (lang) => FILES.get(join(pathOf(lang), 'index.html')).toString('utf
 const pageData = (lang) => JSON.parse(page(lang).match(/<script type="application\/json" id="page-data">(.*?)<\/script>/s)[1]);
 const escaped = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-test('PASSANT: the offline and server checks classify as the kit does, and every language has its page', async () => {
+test('PASSING: the offline and server checks classify as the kit does, and every language has its page', async () => {
   const facts = emptyFacts('regtest');
   const offline = offlineRows(itemsOf([P2TR, P2WPKH]), (a) => classify_address(facts, a, 'regtest'));
   assert.deepEqual(offline.map((r) => [r.type, r.level, r.group]), [
@@ -126,7 +126,7 @@ test('PASSANT: the offline and server checks classify as the kit does, and every
   }
 });
 
-test('CASSANT: failing servers give no facts, a key is refused unrepeated, a missing text is refused', async () => {
+test('BREAKING: failing servers give no facts, a key is refused unrepeated, a missing text is refused', async () => {
   const entries = JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest'));
   let calls = 0;
   const cases = [
@@ -147,7 +147,7 @@ test('CASSANT: failing servers give no facts, a key is refused unrepeated, a mis
   assert.throws(() => renderPage('en', '<p>{{nope}}</p>', '00', '0.8.1'), /no value nope/);
 });
 
-test('CASSANT: an address the server does not give is left out and shown from the address alone; without that consent, with every address failing, or the tip or a transaction failing, nothing is concluded', async () => {
+test('BREAKING: an address the server does not give is left out and shown from the address alone; without that consent, with every address failing, or the tip or a transaction failing, nothing is concluded', async () => {
   const entries = JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest'));
   const refusing = world({ [`address/${P2PKH}/utxo`]: { status: 400 } });
   const refused = [];
@@ -194,7 +194,7 @@ test('CASSANT: an address the server does not give is left out and shown from th
   assert.ok(electrum.asked.some((u) => u.endsWith(`address/${P2PKH}/txs`)));
 });
 
-test('DÉRIVÉ: the servers offered are those the server check passes, and its judgement drops each fault met on 2026-12-11', async () => {
+test('DERIVED: the servers offered are those the server check passes, and its judgement drops each fault met on 2026-12-11', async () => {
   // Every server offered was tried and none is excluded on purpose.
   for (const [network, list] of Object.entries(SERVERS)) {
     for (const s of list) assert.ok(CANDIDATES[network].includes(s.base) && !(s.base in EXCLUDED), s.base);
@@ -225,7 +225,7 @@ test('DÉRIVÉ: the servers offered are those the server check passes, and its j
   assert.match(verdicts[4].reason, /most servers give 100/);
 });
 
-test('NEUTRE: two builds are identical, one CSP everywhere, the offline rows fetch nothing', () => {
+test('NEUTRAL: two builds are identical, one CSP everywhere, the offline rows fetch nothing', () => {
   const again = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
   build(again);
   const second = tree(again);
@@ -271,7 +271,7 @@ test('INVERSE: offline and server words differ only where the chain decides; plu
   }
 });
 
-test('DÉRIVÉ: the sitemap, the resources, the names and words, and the sixteen languages', () => {
+test('DERIVED: the sitemap, the resources, the names and words, and the sixteen languages', () => {
   const sitemap = FILES.get('sitemap.xml').toString('utf8');
   assert.equal([...sitemap.matchAll(/<loc>/g)].length, LANGUAGES.length);
   assert.equal([...sitemap.matchAll(/<xhtml:link /g)].length, LANGUAGES.length * (LANGUAGES.length + 1));

@@ -291,11 +291,11 @@ P2WSH output whose witness script was revealed by a P2SH-P2WSH spend of the same
 
 Test names start with their class:
 
-* `passant`: the rule fires where it must;
-* `cassant`: bad or hostile input is refused or classed `UNDETERMINED`, never given a wrong level;
-* `neutre`: what must not change does not;
+* `passing`: the rule fires where it must;
+* `breaking`: bad or hostile input is refused or classed `UNDETERMINED`, never given a wrong level;
+* `neutral`: what must not change does not;
 * `inverse`: the opposite case, where the rule must not fire;
-* `derive`: a property derived from another source agrees (the BIP 362 vectors, rust-bitcoin, the
+* `derived`: a property derived from another source agrees (the BIP 362 vectors, rust-bitcoin, the
   test vectors of BIP 84, 86, 49, 384, 385, 386 and 394, phrases of the BIP 39 test vectors, an
   independent big-integer computation, a recomputed digest).
 

@@ -4,7 +4,7 @@
 
 ## How it was tested
 
-- [ ] tests in the five classes (`passant_`, `cassant_`, `neutre_`, `inverse_`, `derive_`) for the change of behaviour
+- [ ] tests in the five classes (`passing_`, `breaking_`, `neutral_`, `inverse_`, `derived_`) for the change of behaviour
 - [ ] `scripts/ci.sh` passes on my machine (or the steps it touches: `scripts/ci.sh fmt clippy test`)
 - [ ] no private key, extended private key or recovery phrase in the change, its tests or its fixtures
 

@@ -1,11 +1,11 @@
 //! The classifier's rules, five test classes each.
 //!
 //! Test names start with their class:
-//! * `passant`: the rule fires where it must;
-//! * `cassant`: bad or hostile input is refused or classed UNDETERMINED, never a wrong level;
-//! * `neutre`: what must not change does not;
+//! * `passing`: the rule fires where it must;
+//! * `breaking`: bad or hostile input is refused or classed UNDETERMINED, never a wrong level;
+//! * `neutral`: what must not change does not;
 //! * `inverse`: the opposite case, the rule does not fire;
-//! * `derive`: a property derived from another source agrees (BIP vectors, rust-bitcoin, a second computation).
+//! * `derived`: a property derived from another source agrees (BIP vectors, rust-bitcoin, a second computation).
 
 mod common;
 
@@ -52,7 +52,7 @@ mod p2pk {
     use super::*;
 
     #[test]
-    fn passant_valid_key_is_exposed_at_rest_from_the_script_alone() {
+    fn passing_valid_key_is_exposed_at_rest_from_the_script_alone() {
         for key in [key02(G_X), h(GENESIS_KEY)] {
             let c = classify(&p2pk(&key), &partial());
             assert_eq!(c.level, rest());
@@ -61,7 +61,7 @@ mod p2pk {
     }
 
     #[test]
-    fn cassant_invalid_or_truncated_keys_are_undetermined() {
+    fn breaking_invalid_or_truncated_keys_are_undetermined() {
         let mut off_curve = vec![0x04];
         off_curve.extend(h(G_X));
         off_curve.extend([0u8; 32]);
@@ -88,7 +88,7 @@ mod p2pk {
     }
 
     #[test]
-    fn neutre_history_counts_and_push_form_do_not_change_the_level() {
+    fn neutral_history_counts_and_push_form_do_not_change_the_level() {
         let key = key02(G_X);
         let mut f = partial();
         spends(&mut f, &p2pk(&key), 7);
@@ -114,7 +114,7 @@ mod p2pk {
     }
 
     #[test]
-    fn derive_matches_rust_bitcoin_and_the_bip_vector() {
+    fn derived_matches_rust_bitcoin_and_the_bip_vector() {
         let genesis = bitcoin::blockdata::constants::genesis_block(Network::Bitcoin);
         let coinbase_out = &genesis.txdata[0].output[0].script_pubkey;
         assert_eq!(coinbase_out, &p2pk(&h(GENESIS_KEY)));
@@ -130,7 +130,7 @@ mod p2ms {
     use super::*;
 
     #[test]
-    fn passant_bare_multisig_with_a_valid_key_is_exposed_at_rest() {
+    fn passing_bare_multisig_with_a_valid_key_is_exposed_at_rest() {
         let one_of_two = multisig(1, &[&key02(G_X), &key02(G2_X)]);
         let c = classify(&spk(one_of_two), &partial());
         assert_eq!(c.level, rest());
@@ -142,7 +142,7 @@ mod p2ms {
     }
 
     #[test]
-    fn cassant_malformed_multisig_is_undetermined() {
+    fn breaking_malformed_multisig_is_undetermined() {
         let mut bad = vec![0x02];
         bad.extend([0xff; 32]);
         let k = key02(G_X);
@@ -174,7 +174,7 @@ mod p2ms {
     }
 
     #[test]
-    fn neutre_repeated_keys_and_history_do_not_change_the_level() {
+    fn neutral_repeated_keys_and_history_do_not_change_the_level() {
         let k = key02(G_X);
         let repeated = spk(multisig(2, &[&k, &k]));
         let mut f = complete();
@@ -191,7 +191,7 @@ mod p2ms {
     }
 
     #[test]
-    fn derive_matches_rust_bitcoin_builder_and_predicate() {
+    fn derived_matches_rust_bitcoin_builder_and_predicate() {
         let k1 = bitcoin::PublicKey::from_slice(&key02(G_X)).unwrap();
         let k2 = bitcoin::PublicKey::from_slice(&key02(G2_X)).unwrap();
         let built = bitcoin::blockdata::script::Builder::new()
@@ -211,7 +211,7 @@ mod p2pkh {
     use super::*;
 
     #[test]
-    fn passant_own_spend_or_published_key_gives_exposed_at_rest() {
+    fn passing_own_spend_or_published_key_gives_exposed_at_rest() {
         let k = key02(G_X);
         let mut f = partial();
         spends(&mut f, &p2pkh(&k), 3);
@@ -238,7 +238,7 @@ mod p2pkh {
     }
 
     #[test]
-    fn cassant_invalid_published_keys_and_near_templates_never_open_it() {
+    fn breaking_invalid_published_keys_and_near_templates_never_open_it() {
         let k = key02(G_X);
         let mut f = complete();
         let mut bad = vec![0x02];
@@ -254,7 +254,7 @@ mod p2pkh {
     }
 
     #[test]
-    fn neutre_unrelated_evidence_and_insertion_order_do_not_matter() {
+    fn neutral_unrelated_evidence_and_insertion_order_do_not_matter() {
         let k = key02(G_X);
         let mut f = complete();
         f.publish_key(&key02(G3_X), false, Some(txref(1, 1)));
@@ -284,7 +284,7 @@ mod p2pkh {
     }
 
     #[test]
-    fn derive_genesis_address_is_exposed_by_the_genesis_coinbase_key() {
+    fn derived_genesis_address_is_exposed_by_the_genesis_coinbase_key() {
         // 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa has never been spent from, but
         // its key is in the P2PK output of the genesis coinbase (BIP 362, Rationale).
         let genesis = bitcoin::blockdata::constants::genesis_block(Network::Bitcoin);
@@ -317,7 +317,7 @@ mod p2sh {
     use super::*;
 
     #[test]
-    fn passant_revealed_script_wrapped_script_wrapped_key_and_own_spend() {
+    fn passing_revealed_script_wrapped_script_wrapped_key_and_own_spend() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         let k = key02(G3_X);
         let mut f = complete();
@@ -347,7 +347,7 @@ mod p2sh {
     }
 
     #[test]
-    fn cassant_scripts_outside_spends_do_not_count_as_revealed() {
+    fn breaking_scripts_outside_spends_do_not_count_as_revealed() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         // The script pushed in an OP_RETURN output is not revealed.
         let mut op_return = vec![0x6a];
@@ -376,7 +376,7 @@ mod p2sh {
     }
 
     #[test]
-    fn neutre_unrelated_reveals_do_not_change_the_level() {
+    fn neutral_unrelated_reveals_do_not_change_the_level() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         let mut f = complete();
         f.reveal_script(&[0x51], None);
@@ -395,7 +395,7 @@ mod p2sh {
     }
 
     #[test]
-    fn derive_commitments_match_rust_bitcoin() {
+    fn derived_commitments_match_rust_bitcoin() {
         let ms = spk(multisig(2, &[&key02(G_X), &key02(G2_X)]));
         assert_eq!(ScriptBuf::new_p2sh(&ms.script_hash()), p2sh(ms.as_bytes()));
         let cpk = bitcoin::CompressedPublicKey::from_slice(&key02(G3_X)).unwrap();
@@ -413,7 +413,7 @@ mod p2wpkh {
     use super::*;
 
     #[test]
-    fn passant_published_key_xonly_key_or_own_spend_gives_exposed_at_rest() {
+    fn passing_published_key_xonly_key_or_own_spend_gives_exposed_at_rest() {
         let k = key02(G_X);
         let mut f = complete();
         f.publish_key(&k, false, None);
@@ -436,7 +436,7 @@ mod p2wpkh {
     }
 
     #[test]
-    fn cassant_a_32_byte_witness_item_is_not_a_key_and_bad_programs_are_undetermined() {
+    fn breaking_a_32_byte_witness_item_is_not_a_key_and_bad_programs_are_undetermined() {
         let k = key02(G_X);
         let spend = tx(vec![input(vec![], vec![h(G_X)])], vec![]);
         let mut f = complete();
@@ -448,7 +448,7 @@ mod p2wpkh {
     }
 
     #[test]
-    fn neutre_any_encoding_of_the_point_opens_every_encoding() {
+    fn neutral_any_encoding_of_the_point_opens_every_encoding() {
         let enc = six_encodings(&x32(G_X)).unwrap();
         for (_, published) in enc.iter() {
             let mut f = complete();
@@ -468,7 +468,7 @@ mod p2wpkh {
     }
 
     #[test]
-    fn derive_matches_rust_bitcoin_address() {
+    fn derived_matches_rust_bitcoin_address() {
         let cpk = bitcoin::CompressedPublicKey::from_slice(&key02(G_X)).unwrap();
         let script = Address::p2wpkh(&cpk, Network::Bitcoin).script_pubkey();
         assert_eq!(script, p2wpkh(&key02(G_X)));
@@ -481,7 +481,7 @@ mod p2wsh {
     use super::*;
 
     #[test]
-    fn passant_revealed_witness_script_nested_reveal_or_own_spend() {
+    fn passing_revealed_witness_script_nested_reveal_or_own_spend() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         let spend = tx(vec![input(vec![], vec![vec![], b"sig1".to_vec(), b"sig2".to_vec(), ms.clone()])], vec![]);
         let mut f = complete();
@@ -504,7 +504,7 @@ mod p2wsh {
     }
 
     #[test]
-    fn cassant_a_witness_item_that_does_not_hash_to_the_program_reveals_nothing() {
+    fn breaking_a_witness_item_that_does_not_hash_to_the_program_reveals_nothing() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         // The matching script is not the last item.
         let spend = tx(vec![input(vec![], vec![ms.clone(), vec![0x51]])], vec![]);
@@ -515,7 +515,7 @@ mod p2wsh {
     }
 
     #[test]
-    fn neutre_published_keys_do_not_rebuild_a_hidden_script() {
+    fn neutral_published_keys_do_not_rebuild_a_hidden_script() {
         let ms = multisig(2, &[&key02(G_X), &key02(G2_X)]);
         let mut f = complete();
         f.publish_key(&key02(G_X), false, None);
@@ -531,7 +531,7 @@ mod p2wsh {
     }
 
     #[test]
-    fn derive_matches_rust_bitcoin_and_a_script_needing_no_signature_discloses() {
+    fn derived_matches_rust_bitcoin_and_a_script_needing_no_signature_discloses() {
         let ms = spk(multisig(2, &[&key02(G_X), &key02(G2_X)]));
         assert_eq!(ScriptBuf::new_p2wsh(&ms.wscript_hash()), p2wsh(ms.as_bytes()));
         let mut f = complete();
@@ -544,14 +544,14 @@ mod p2tr_key_path {
     use super::*;
 
     #[test]
-    fn passant_valid_output_key_is_exposed_at_rest_with_no_history() {
+    fn passing_valid_output_key_is_exposed_at_rest_with_no_history() {
         let c = classify(&p2tr(&x32(G_X)), &partial());
         assert_eq!(c.level, rest());
         assert_eq!(c.evidence, vec![Evidence::StructuralPublicKey { valid_keys: 1 }]);
     }
 
     #[test]
-    fn cassant_invalid_output_keys_and_other_v1_programs_are_undetermined() {
+    fn breaking_invalid_output_keys_and_other_v1_programs_are_undetermined() {
         assert_eq!(level(&p2tr(&[0xff; 32]), &complete()), undetermined());
         let p = x32("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f");
         assert_eq!(level(&p2tr(&p), &complete()), undetermined());
@@ -559,7 +559,7 @@ mod p2tr_key_path {
     }
 
     #[test]
-    fn neutre_history_and_published_keys_do_not_change_the_level() {
+    fn neutral_history_and_published_keys_do_not_change_the_level() {
         let out = p2tr(&x32(G_X));
         let mut f = complete();
         spends(&mut f, &out, 4);
@@ -576,7 +576,7 @@ mod p2tr_key_path {
     }
 
     #[test]
-    fn derive_bip86_tweaked_output_from_rust_bitcoin() {
+    fn derived_bip86_tweaked_output_from_rust_bitcoin() {
         let secp = Secp256k1::verification_only();
         let internal = XOnlyPublicKey::from_slice(&h(G2_X)).unwrap();
         let script = ScriptBuf::new_p2tr(&secp, internal, None);
@@ -598,7 +598,7 @@ mod p2tr_script_path {
     }
 
     #[test]
-    fn passant_publishes_the_internal_key_and_reveals_the_leaf_and_path() {
+    fn passing_publishes_the_internal_key_and_reveals_the_leaf_and_path() {
         let g2 = x32(G2_X);
         let lf = leaf(checksig_leaf(&g2), vec![[0x33; 32]]);
         let root = *lf.node_hashes().last().unwrap();
@@ -633,7 +633,7 @@ mod p2tr_script_path {
     }
 
     #[test]
-    fn cassant_malformed_control_blocks_reveal_nothing() {
+    fn breaking_malformed_control_blocks_reveal_nothing() {
         let g2 = x32(G2_X);
         let mut long_control = control_p2tr(&x32(G3_X), &[]);
         long_control.push(0);
@@ -655,7 +655,7 @@ mod p2tr_script_path {
     }
 
     #[test]
-    fn passant_a_control_block_with_128_path_hashes_still_reveals_its_leaf() {
+    fn passing_a_control_block_with_128_path_hashes_still_reveals_its_leaf() {
         // m = 128 is the largest path BIP 341 and BIP 362 allow.
         let g2 = x32(G2_X);
         let control = control_p2tr(&x32(G3_X), &path_of(128));
@@ -672,7 +672,7 @@ mod p2tr_script_path {
     }
 
     #[test]
-    fn neutre_an_annex_does_not_change_what_is_revealed() {
+    fn neutral_an_annex_does_not_change_what_is_revealed() {
         let g2 = x32(G2_X);
         let control = control_p2tr(&x32(G3_X), &[[0x33; 32]]);
         let plain = extract(
@@ -698,7 +698,7 @@ mod p2tr_script_path {
     }
 
     #[test]
-    fn derive_control_block_from_rust_bitcoin_taproot_builder() {
+    fn derived_control_block_from_rust_bitcoin_taproot_builder() {
         let secp = Secp256k1::verification_only();
         let internal = XOnlyPublicKey::from_slice(&h(G3_X)).unwrap();
         let script_a = spk(checksig_leaf(&x32(G_X)));
@@ -730,7 +730,7 @@ mod p2mr {
     use super::*;
 
     #[test]
-    fn passant_leaf_and_path_revealed_elsewhere_rebuild_the_root_and_branches() {
+    fn passing_leaf_and_path_revealed_elsewhere_rebuild_the_root_and_branches() {
         let lf = leaf(checksig_leaf(&x32(G2_X)), vec![[0x01; 32], [0x02; 32]]);
         let nodes = lf.node_hashes();
         let mut f = complete();
@@ -753,7 +753,7 @@ mod p2mr {
     }
 
     #[test]
-    fn passant_a_control_block_with_128_path_hashes_still_reveals_its_leaf() {
+    fn passing_a_control_block_with_128_path_hashes_still_reveals_its_leaf() {
         // m = 128 is the largest path BIP 360 and BIP 362 allow; 129 is refused.
         let script = checksig_leaf(&x32(G2_X));
         let root = *leaf(script.clone(), path_of(128)).node_hashes().last().unwrap();
@@ -768,7 +768,7 @@ mod p2mr {
     }
 
     #[test]
-    fn cassant_bad_control_bytes_paths_and_bare_counts_never_give_exposed_at_rest() {
+    fn breaking_bad_control_bytes_paths_and_bare_counts_never_give_exposed_at_rest() {
         let script = checksig_leaf(&x32(G2_X));
         let depth_zero = leaf(script.clone(), vec![]).leaf_hash();
         let spend = tx(vec![input(vec![], vec![script.clone(), vec![0xc0]])], vec![]);
@@ -789,7 +789,7 @@ mod p2mr {
     }
 
     #[test]
-    fn neutre_a_published_leaf_key_or_unknown_leaf_version_changes_nothing_extra() {
+    fn neutral_a_published_leaf_key_or_unknown_leaf_version_changes_nothing_extra() {
         let lf = leaf(checksig_leaf(&x32(G2_X)), vec![[0x09; 32]]);
         let root = *lf.node_hashes().last().unwrap();
         let mut f = complete();
@@ -815,7 +815,7 @@ mod p2mr {
     }
 
     #[test]
-    fn derive_root_matches_rust_bitcoin_and_the_long_leaf_vector() {
+    fn derived_root_matches_rust_bitcoin_and_the_long_leaf_vector() {
         let script = spk(checksig_leaf(&x32(G2_X)));
         let sibling = [0x77; 32];
         let lf = leaf(script.to_bytes(), vec![sibling]);
@@ -840,7 +840,7 @@ mod other_witness_and_nonstandard {
     use super::*;
 
     #[test]
-    fn passant_unassigned_programs_and_nonstandard_scripts_are_undetermined() {
+    fn passing_unassigned_programs_and_nonstandard_scripts_are_undetermined() {
         for s in [
             "60285fbf4c95ba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1cba1c",
             "5210751e76e8199196d454941c45d1b3a323",
@@ -857,7 +857,7 @@ mod other_witness_and_nonstandard {
     }
 
     #[test]
-    fn cassant_random_scripts_never_panic_and_follow_recognition() {
+    fn breaking_random_scripts_never_panic_and_follow_recognition() {
         let mut rng = Rng::new(362);
         let f = complete();
         for _ in 0..20_000 {
@@ -879,7 +879,7 @@ mod other_witness_and_nonstandard {
     }
 
     #[test]
-    fn neutre_no_evidence_makes_an_unrecognized_type_exposed() {
+    fn neutral_no_evidence_makes_an_unrecognized_type_exposed() {
         let unknown = spk(h("5210751e76e8199196d454941c45d1b3a323"));
         let mut f = complete();
         spends(&mut f, &unknown, 9);
@@ -900,7 +900,7 @@ mod other_witness_and_nonstandard {
     }
 
     #[test]
-    fn derive_witness_program_detection_agrees_with_rust_bitcoin() {
+    fn derived_witness_program_detection_agrees_with_rust_bitcoin() {
         let mut rng = Rng::new(141);
         let mut checked = 0;
         for _ in 0..20_000 {
@@ -925,7 +925,7 @@ mod published_key_encodings {
     use num_traits::{One, Zero};
 
     #[test]
-    fn passant_an_xonly_key_opens_all_six_encodings_and_their_wrappers() {
+    fn passing_an_xonly_key_opens_all_six_encodings_and_their_wrappers() {
         let mut f = complete();
         assert!(f.publish_key(&h(G_X), true, None));
         for (_, e) in six_encodings(&x32(G_X)).unwrap().iter() {
@@ -936,7 +936,7 @@ mod published_key_encodings {
     }
 
     #[test]
-    fn cassant_invalid_encodings_are_ignored() {
+    fn breaking_invalid_encodings_are_ignored() {
         let mut f = complete();
         let good = six_encodings(&x32(G_X)).unwrap();
         let mut wrong_parity = good[4].1.clone();
@@ -958,7 +958,7 @@ mod published_key_encodings {
     }
 
     #[test]
-    fn neutre_every_encoding_of_a_point_gives_the_same_lookups() {
+    fn neutral_every_encoding_of_a_point_gives_the_same_lookups() {
         let reference = {
             let mut f = complete();
             f.publish_key(&h(G_X), true, None);
@@ -987,7 +987,7 @@ mod published_key_encodings {
     }
 
     #[test]
-    fn derive_six_encodings_match_an_independent_big_integer_computation() {
+    fn derived_six_encodings_match_an_independent_big_integer_computation() {
         let p = BigUint::parse_bytes(b"fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f", 16).unwrap();
         for x_hex in [G_X, G2_X, G3_X, &h(GENESIS_KEY)[1..33].iter().map(|b| format!("{b:02x}")).collect::<String>()] {
             let x = BigUint::parse_bytes(x_hex.as_bytes(), 16).unwrap();
@@ -1033,7 +1033,7 @@ mod partial_history {
     }
 
     #[test]
-    fn passant_partial_history_without_evidence_is_undetermined() {
+    fn passing_partial_history_without_evidence_is_undetermined() {
         for s in hash_outputs() {
             let c = classify(&s, &partial());
             assert_eq!(c.level, undetermined());
@@ -1042,7 +1042,7 @@ mod partial_history {
     }
 
     #[test]
-    fn cassant_a_zero_count_from_an_address_index_never_gives_on_spend() {
+    fn breaking_a_zero_count_from_an_address_index_never_gives_on_spend() {
         for s in hash_outputs() {
             let mut f = partial();
             spends(&mut f, &s, 0);
@@ -1054,7 +1054,7 @@ mod partial_history {
     }
 
     #[test]
-    fn neutre_a_positive_count_is_enough_with_partial_history() {
+    fn neutral_a_positive_count_is_enough_with_partial_history() {
         for s in hash_outputs().into_iter().take(4) {
             let mut f = partial();
             spends(&mut f, &s, 1);
@@ -1072,7 +1072,7 @@ mod partial_history {
     }
 
     #[test]
-    fn derive_adding_evidence_never_lowers_a_level() {
+    fn derived_adding_evidence_never_lowers_a_level() {
         // Evidence only accumulates: once EXPOSED_AT_REST, always EXPOSED_AT_REST;
         // otherwise the level either stays or becomes EXPOSED_AT_REST.
         let mut rng = Rng::new(7);
@@ -1117,14 +1117,14 @@ mod p2mr_pre_activation_flag {
     }
 
     #[test]
-    fn passant_a_v2_32_byte_output_is_flagged_before_activation() {
+    fn passing_a_v2_32_byte_output_is_flagged_before_activation() {
         let c = classify(&p2mr(&[0x42; 32]), &with_activation(false, History::Complete));
         assert!(c.p2mr_pre_activation);
         assert_eq!(c.level, on_spend());
     }
 
     #[test]
-    fn cassant_other_v2_and_v3_programs_are_not_flagged_and_undetermined() {
+    fn breaking_other_v2_and_v3_programs_are_not_flagged_and_undetermined() {
         for s in [h("5210751e76e8199196d454941c45d1b3a323"), {
             let mut v = vec![0x53, 0x20];
             v.extend([0x42; 32]);
@@ -1137,7 +1137,7 @@ mod p2mr_pre_activation_flag {
     }
 
     #[test]
-    fn neutre_the_flag_never_changes_the_level() {
+    fn neutral_the_flag_never_changes_the_level() {
         let lf = leaf(vec![0x51], vec![[0x03; 32]]);
         let root = *lf.node_hashes().last().unwrap();
         for history in [History::Complete, History::Partial] {
@@ -1164,7 +1164,7 @@ mod p2mr_pre_activation_flag {
     }
 
     #[test]
-    fn derive_a_bc1z_address_round_trips_to_the_same_classification() {
+    fn derived_a_bc1z_address_round_trips_to_the_same_classification() {
         let script = p2mr(&[0x42; 32]);
         let address = Address::from_script(&script, Network::Bitcoin).unwrap();
         assert!(address.to_string().starts_with("bc1z"));
@@ -1184,7 +1184,7 @@ mod p2sh_extraction {
     }
 
     #[test]
-    fn passant_the_matching_push_or_small_integer_is_the_redeem_script() {
+    fn passing_the_matching_push_or_small_integer_is_the_redeem_script() {
         let ms = multisig(1, &[&key02(G_X)]);
         assert_eq!(revealed(&p2sh(&ms), [push(b"sig"), push(&ms)].concat(), vec![]), vec![ms.clone()]);
         // Pre-BIP16 form: OP_1 contributes the item 0x01 (reference vector E-w).
@@ -1196,7 +1196,7 @@ mod p2sh_extraction {
     }
 
     #[test]
-    fn cassant_no_match_or_a_truncated_script_sig_reveals_nothing() {
+    fn breaking_no_match_or_a_truncated_script_sig_reveals_nothing() {
         let ms = multisig(1, &[&key02(G_X)]);
         assert!(revealed(&p2sh(&ms), push(b"not it"), vec![]).is_empty());
         assert!(revealed(&p2sh(&ms), [vec![0x4d, 0xff, 0xff], push(&ms)].concat(), vec![]).is_empty());
@@ -1204,7 +1204,7 @@ mod p2sh_extraction {
     }
 
     #[test]
-    fn neutre_other_opcodes_between_items_are_ignored() {
+    fn neutral_other_opcodes_between_items_are_ignored() {
         // 01 51 01 52 75: pushes 0x51 and 0x52, then OP_DROP (reference vector E-ad).
         assert_eq!(revealed(&p2sh(&[0x51]), h("0151015275"), vec![]), vec![vec![0x51]]);
         assert_eq!(revealed(&p2sh(&[0x52]), h("0151015275"), vec![]), vec![vec![0x52]]);
@@ -1221,7 +1221,7 @@ mod p2sh_extraction {
     }
 
     #[test]
-    fn derive_script_decoding_agrees_with_rust_bitcoin() {
+    fn derived_script_decoding_agrees_with_rust_bitcoin() {
         let mut rng = Rng::new(16);
         for _ in 0..20_000 {
             let s = rng.script();
@@ -1258,7 +1258,7 @@ mod off_chain_key_commitment {
     use super::*;
 
     #[test]
-    fn passant_scripts_committing_to_the_key_are_found() {
+    fn passing_scripts_committing_to_the_key_are_found() {
         let x = x32(G_X);
         for s in [
             p2pk(&key02(G_X)),
@@ -1272,12 +1272,12 @@ mod off_chain_key_commitment {
     }
 
     #[test]
-    fn cassant_an_invalid_x_commits_to_nothing() {
+    fn breaking_an_invalid_x_commits_to_nothing() {
         assert!(!script_commits_to_key(&p2tr(&[0xff; 32]), &[0xff; 32]));
     }
 
     #[test]
-    fn neutre_any_encoding_of_the_point_is_found() {
+    fn neutral_any_encoding_of_the_point_is_found() {
         for (_, e) in six_encodings(&x32(G_X)).unwrap().iter() {
             assert!(script_commits_to_key(&p2pkh(e), &x32(G_X)));
         }
@@ -1291,7 +1291,7 @@ mod off_chain_key_commitment {
     }
 
     #[test]
-    fn derive_agrees_with_the_classifier_once_the_key_is_published() {
+    fn derived_agrees_with_the_classifier_once_the_key_is_published() {
         // Half the scripts are built to commit to G, in every form and
         // encoding; the other half are random. For a hash-committed script,
         // committing to G must be the same as being opened by G's publication;
@@ -1357,7 +1357,7 @@ mod published_key_sources {
     }
 
     #[test]
-    fn passant_witness_elements_coinbase_pushes_script_path_arguments_and_revealed_scripts_publish() {
+    fn passing_witness_elements_coinbase_pushes_script_path_arguments_and_revealed_scripts_publish() {
         // A P2WPKH spend: [signature, key]. Nothing else carries the key.
         let k = key02(G_X);
         let f = confirmed(
@@ -1406,7 +1406,7 @@ mod published_key_sources {
     }
 
     #[test]
-    fn cassant_32_byte_items_and_invalid_keys_outside_script_paths_publish_nothing() {
+    fn breaking_32_byte_items_and_invalid_keys_outside_script_paths_publish_nothing() {
         let x = h(G_X);
         let mut off_curve = vec![0x02];
         off_curve.extend([0xff; 32]);
@@ -1434,7 +1434,7 @@ mod published_key_sources {
     }
 
     #[test]
-    fn neutre_where_a_key_appears_and_how_often_do_not_change_what_it_opens() {
+    fn neutral_where_a_key_appears_and_how_often_do_not_change_what_it_opens() {
         let k = key02(G_X);
         let sources: Vec<(Transaction, ScriptBuf)> = vec![
             (tx(vec![input(vec![], vec![b"sig".to_vec(), k.clone()])], vec![]), p2wpkh(&k)),
@@ -1475,7 +1475,7 @@ mod published_key_sources {
     }
 
     #[test]
-    fn derive_a_witness_built_by_rust_bitcoin_publishes_the_key_rust_bitcoin_hashes() {
+    fn derived_a_witness_built_by_rust_bitcoin_publishes_the_key_rust_bitcoin_hashes() {
         let secp = Secp256k1::new();
         let sk = SecretKey::from_slice(&[0x42; 32]).unwrap();
         let pk = CompressedPublicKey(sk.public_key(&secp));
@@ -1502,7 +1502,7 @@ mod levels_and_actions {
     const TEXT_VECTORS: &str = include_str!("../../../vectors/bip362-0.8.1-text.json");
 
     #[test]
-    fn passant_each_level_carries_its_appendix_a_action_key() {
+    fn passing_each_level_carries_its_appendix_a_action_key() {
         assert_eq!(Level::ExposedAtRest.action(), Action::Migrate);
         assert_eq!(Level::ExposedOnSpend.action(), Action::SweepWhenSpending);
         assert_eq!(Level::NotExposed.action(), Action::NoAction);
@@ -1518,7 +1518,7 @@ mod levels_and_actions {
     }
 
     #[test]
-    fn cassant_unknown_level_and_action_names_are_refused() {
+    fn breaking_unknown_level_and_action_names_are_refused() {
         for name in ["", "exposed_at_rest", "EXPOSED", "NOT EXPOSED", "EXPOSED_AT_REST ", "MIGRATE", "EXPOSED_ON"] {
             assert!(Level::from_str(name).is_err(), "{name:?}");
             assert!(serde_json::from_value::<Level>(json!(name)).is_err(), "{name:?}");
@@ -1529,7 +1529,7 @@ mod levels_and_actions {
     }
 
     #[test]
-    fn neutre_names_agree_across_as_str_display_and_serde_and_the_order_is_fixed() {
+    fn neutral_names_agree_across_as_str_display_and_serde_and_the_order_is_fixed() {
         assert_eq!(Level::ALL, [Level::ExposedAtRest, Level::ExposedOnSpend, Level::NotExposed, Level::Undetermined]);
         for level in Level::ALL {
             let name = level.as_str();
@@ -1563,7 +1563,7 @@ mod levels_and_actions {
     }
 
     #[test]
-    fn derive_the_mapping_equals_appendix_a_copied_from_the_bip_text() {
+    fn derived_the_mapping_equals_appendix_a_copied_from_the_bip_text() {
         let copied: serde_json::Value = serde_json::from_str(TEXT_VECTORS).unwrap();
         let rows = copied["appendix_a"].as_array().unwrap();
         assert_eq!(rows.len(), 4);

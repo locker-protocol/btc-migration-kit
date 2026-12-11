@@ -9,12 +9,12 @@ import { CLAIMS, NAMES, PEOPLE_DOCS, PLACEHOLDER, ROOT, TYPOGRAPHY, anchorOf, br
 const ci = (...args) => spawnSync('bash', [join(ROOT, 'scripts', 'ci.sh'), ...args], { encoding: 'utf8' });
 const WORKFLOW = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
 
-test('PASSANT: the repository as it is holds: every link leads somewhere, no product name, no em dash or emoji, the CI runs every step', () => {
+test('PASSING: the repository as it is holds: every link leads somewhere, no product name, no em dash or emoji, the CI runs every step', () => {
     assert.deepEqual(findings(), []);
     assert.ok(repoFiles().includes('docs/GUIDE.md') && repoFiles().includes('SECURITY.md') && repoFiles().includes('CONTRIBUTING.md'));
 });
 
-test('CASSANT: a link to nothing, a heading that does not exist, a product name, an em dash, an emoji, a claim of protection: each found', () => {
+test('BREAKING: a link to nothing, a heading that does not exist, a product name, an em dash, an emoji, a claim of protection: each found', () => {
     const exists = (p) => p === 'docs/GUIDE.md' || p === 'README.md';
     const headingsOf = () => ['build-and-run'];
     assert.deepEqual(brokenLinks('docs/GUIDE.md', '[a](../README.md) [b](NOPE.md) [c](../README.md#nowhere) [d](../README.md#build-and-run)', exists, headingsOf), ['NOPE.md', '../README.md#nowhere']);
@@ -33,7 +33,7 @@ test('CASSANT: a link to nothing, a heading that does not exist, a product name,
     assert.match(run.stderr, /no step "nope"/);
 });
 
-test('NEUTRE: external links, code blocks and the build output are not read; listing the steps runs none and writes nothing', () => {
+test('NEUTRAL: external links, code blocks and the build output are not read; listing the steps runs none and writes nothing', () => {
     assert.deepEqual(brokenLinks('README.md', '[web](https://example.org/x) [mail](mailto:a@b.c)\n```\n[code](not-a-file.md)\n```\n', () => false), []);
     assert.ok(repoFiles().every((f) => !f.startsWith('target/') && !f.includes('__pycache__')));
     const before = statSync(join(ROOT, 'Cargo.lock')).mtimeMs;
@@ -55,7 +55,7 @@ test('INVERSE: the workflow runs every step of the script, and the script declar
     assert.deepEqual(uncheckedDownloads(`${fetched}tar -xzf "$T/b.tgz"\n`), ['https://x.org/b.tgz']);
 });
 
-test('DÉRIVÉ: the guide names the modes bmk-facts has, its links resolve to headings GitHub would make, the people\'s documents are the ones checked', () => {
+test('DERIVED: the guide names the modes bmk-facts has, its links resolve to headings GitHub would make, the people\'s documents are the ones checked', () => {
     const facts = readFileSync(join(ROOT, 'crates', 'bmk-sources', 'src', 'bin', 'bmk-facts.rs'), 'utf8');
     const guide = readFileSync(join(ROOT, 'docs', 'GUIDE.md'), 'utf8');
     for (const mode of ['light', 'full', 'utxos', 'tables']) {

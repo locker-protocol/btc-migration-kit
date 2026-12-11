@@ -104,10 +104,10 @@ def filter_checks(run, expected, c):
     before, after = levels(run / "report-utxos.json"), levels(run / "report-filter.json")
     full = {e["script_pubkey"]: e["expected"]["full"] for e in expected}
     raised = sorted(s for s in after if before.get(s) == {"UNDETERMINED"} and after[s] == {"EXPOSED_AT_REST"})
-    c.check(f"PASSANT: the filter raises {len(raised)} output script(s) from UNDETERMINED to EXPOSED_AT_REST, "
+    c.check(f"PASSING: the filter raises {len(raised)} output script(s) from UNDETERMINED to EXPOSED_AT_REST, "
             "each EXPOSED_AT_REST in full mode", bool(raised) and all(full.get(s) == "EXPOSED_AT_REST" for s in raised))
     wrong = sorted(s for s in after if "EXPOSED_AT_REST" in after[s] and full.get(s) not in (None, "EXPOSED_AT_REST"))
-    c.check("NEUTRE: no output is EXPOSED_AT_REST with the filter that full mode does not find so", not wrong)
+    c.check("NEUTRAL: no output is EXPOSED_AT_REST with the filter that full mode does not find so", not wrong)
     for s in wrong:
         print(f"    raised against full mode: {s}")
     labels = {e["script_pubkey"]: e["label"] for e in expected}
@@ -119,18 +119,18 @@ def filter_checks(run, expected, c):
     need = (run / "need.txt").read_text().splitlines()
     shapes = all(len(l.split()) == 2 and l.split()[0].isdigit() and len(l.split()[1]) == 64 for l in need)
     leaked = [e["script_pubkey"] for e in expected if any(e["script_pubkey"][4:] in l for l in need)]
-    c.check(f"DERIVE: --need names {len(need)} block(s), by height and hash only", bool(need) and shapes and not leaked)
+    c.check(f"DERIVED: --need names {len(need)} block(s), by height and hash only", bool(need) and shapes and not leaked)
     log = (run / "filter.log").read_text()
-    c.check("DERIVE: the checker read exactly the blocks --need named", f"{len(need)} block(s) read" in log)
+    c.check("DERIVED: the checker read exactly the blocks --need named", f"{len(need)} block(s) read" in log)
 
     single = json.loads((run / "facts-filter.json").read_text())
     signed = json.loads((run / "facts-manifest.json").read_text())
     members = ("published_keys", "revealed_scripts", "revealed_leaves")
     same = all(sorted(map(json.dumps, single.get(m, []))) == sorted(map(json.dumps, signed.get(m, []))) for m in members)
     update = json.loads(json.dumps([l for l in (run / "update.log").read_text().splitlines() if "entries" in l]))
-    c.check("NEUTRE: a signed base and update give the facts of the single filter, entry for entry",
+    c.check("NEUTRAL: a signed base and update give the facts of the single filter, entry for entry",
             same and "2 file(s)" in signed["source"])
-    c.check("DERIVE: the update is not empty: part of the evidence comes from it", bool(update)
+    c.check("DERIVED: the update is not empty: part of the evidence comes from it", bool(update)
             and " 0 entries" not in update[0])
 
 
@@ -143,7 +143,7 @@ def compare(run, height):
     for name, width in TABLES:
         only_kit, only_ref = diffs[name]
         count = len(records(kit / name, width))
-        c.check(f"PASSANT: {name}: the kit's {count} record(s) are the reference's, record for record",
+        c.check(f"PASSING: {name}: the kit's {count} record(s) are the reference's, record for record",
                 not only_kit and not only_ref)
         for label, side in (("only in the kit", only_kit), ("only in the reference", only_ref)):
             for record in side[:20]:
@@ -156,13 +156,13 @@ def compare(run, height):
     sums = kit_sums(kit)
     for name, _ in TABLES:
         ref_sha = sha256(ref / name)
-        c.check(f"DERIVE: {name}: the kit's SHA256SUMS digest is the reference file's and its checkpoint's",
+        c.check(f"DERIVED: {name}: the kit's SHA256SUMS digest is the reference file's and its checkpoint's",
                 sums.get(name) == ref_sha and listed.get(name, {}).get("sha256") == ref_sha)
     want = f"{height}\n"
-    c.check(f"DERIVE: both last_indexed_height files say {height}",
+    c.check(f"DERIVED: both last_indexed_height files say {height}",
             (kit / "last_indexed_height").read_text() == want and (ref / "last_indexed_height").read_text() == want)
 
-    c.check("NEUTRE: two runs of index-tables at the same height write the same files",
+    c.check("NEUTRAL: two runs of index-tables at the same height write the same files",
             kit_sums(kit) == kit_sums(kit2)
             and all((kit / n).read_bytes() == (kit2 / n).read_bytes() for n, _ in TABLES))
 
@@ -186,14 +186,14 @@ def compare(run, height):
             (copy / n).write_bytes((ref / n).read_bytes())
         (copy / name).write_bytes(b"".join(recs[1:]))
         only_kit, only_ref = differences(kit, copy)[name]
-        c.check("CASSANT: a reference table with one record removed is reported as differing, by that record",
+        c.check("BREAKING: a reference table with one record removed is reported as differing, by that record",
                 only_kit == [recs[0]] and not only_ref)
     else:
-        c.check("CASSANT: the reference's key table is not empty, so the comparison can be checked", False)
+        c.check("BREAKING: the reference's key table is not empty, so the comparison can be checked", False)
 
     filter_checks(run, expected, c)
 
-    missing = {"PASSANT", "CASSANT", "NEUTRE", "INVERSE", "DERIVE"} - c.classes
+    missing = {"PASSING", "BREAKING", "NEUTRAL", "INVERSE", "DERIVED"} - c.classes
     if missing:
         print(f"FAIL the five classes are not all there (missing: {', '.join(sorted(missing))})")
         c.failed += 1

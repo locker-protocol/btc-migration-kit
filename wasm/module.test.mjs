@@ -3,17 +3,17 @@
 //
 //   node --test wasm/module.test.mjs
 //
-//   PASSANT  the module's report on the packaged regtest example is the report `bmk scan` writes for
+//   PASSING  the module's report on the packaged regtest example is the report `bmk scan` writes for
 //            the same two files, byte for byte;
-//   CASSANT  the module refuses a secret by name without repeating it; the build's leak finder names a
+//   BREAKING  the module refuses a secret by name without repeating it; the build's leak finder names a
 //            path of this machine planted in an artifact, and its comparison names an artifact changed;
 //            a clang other than the pinned release is refused by name before anything is built, a
 //            manifest made with other tools is named tool by tool, and wasm/fetch-llvm.sh refuses an
 //            archive whose SHA-256 is not the release's and unpacks nothing;
-//   NEUTRE   the same inputs give the same bytes; pkg/ holds exactly the artifacts its manifest hashes;
+//   NEUTRAL   the same inputs give the same bytes; pkg/ holds exactly the artifacts its manifest hashes;
 //   INVERSE  each address classified alone through the module gets the level the scan gives it; the
 //            pinned clang's version line passes the same preflight that refuses another;
-//   DÉRIVÉ   no artifact names a path of this machine, and the manifest records the pinned tools, the
+//   DERIVED   no artifact names a path of this machine, and the manifest records the pinned tools, the
 //            clang of wasm/fetch-llvm.sh's release among them.
 
 import { test } from 'node:test';
@@ -57,7 +57,7 @@ const refusal = (f) => {
     }
 };
 
-test('PASSANT: the module reports the regtest example exactly as `bmk scan` does', () => {
+test('PASSING: the module reports the regtest example exactly as `bmk scan` does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bmk-wasm-test-'));
     try {
         const out = join(dir, 'report.json');
@@ -71,7 +71,7 @@ test('PASSANT: the module reports the regtest example exactly as `bmk scan` does
     }
 });
 
-test('CASSANT: a secret is refused by name, a planted path is found, a changed artifact is named, another clang and a wrong LLVM archive are refused', () => {
+test('BREAKING: a secret is refused by name, a planted path is found, a changed artifact is named, another clang and a wrong LLVM archive are refused', () => {
     const wif = 'cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA';
     const e = refusal(() => glue.scan_address_list(readFileSync(FACTS, 'utf8'), `${wif}\n`, 'regtest'));
     assert.ok(e instanceof Error && e.message.startsWith('input refused:'), String(e));
@@ -112,7 +112,7 @@ test('CASSANT: a secret is refused by name, a planted path is found, a changed a
     }
 });
 
-test('NEUTRE: the same inputs give the same bytes; pkg/ holds what its manifest hashes', () => {
+test('NEUTRAL: the same inputs give the same bytes; pkg/ holds what its manifest hashes', () => {
     const a = glue.scan_address_list(readFileSync(FACTS, 'utf8'), readFileSync(ADDRESSES, 'utf8'), 'regtest');
     const b = glue.scan_address_list(readFileSync(FACTS, 'utf8'), readFileSync(ADDRESSES, 'utf8'), 'regtest');
     assert.equal(a, b);
@@ -145,7 +145,7 @@ test('INVERSE: each address classified alone gets the level the scan gives it; t
     assert.deepEqual(toolsDiffer({ tools: { a: '1', b: '2' } }, { b: '2', a: '1' }), []);
 });
 
-test('DÉRIVÉ: no artifact names a path of this machine; the manifest records the pinned tools, fetch-llvm.sh\'s clang among them', () => {
+test('DERIVED: no artifact names a path of this machine; the manifest records the pinned tools, fetch-llvm.sh\'s clang among them', () => {
     const leaks = findLeaks(PKG_DIR, machinePaths(KIT_DIR, join(KIT_DIR, 'target', 'wasm-build')));
     assert.deepEqual(leaks, []);
     for (const file of ARTIFACTS) assert.ok(!readFileSync(join(PKG_DIR, file)).toString('latin1').includes('/Users/'), file);

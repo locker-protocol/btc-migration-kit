@@ -1,5 +1,5 @@
-//! The scan and its report, five test classes each: `passant`, `cassant`,
-//! `neutre`, `inverse`, `derive`.
+//! The scan and its report, five test classes each: `passing`, `breaking`,
+//! `neutral`, `inverse`, `derived`.
 
 mod schema_check;
 
@@ -117,7 +117,7 @@ mod report {
     use super::*;
 
     #[test]
-    fn passant_each_unspent_output_gets_level_action_evidence_and_source() {
+    fn passing_each_unspent_output_gets_level_action_evidence_and_source() {
         let w = wallet();
         let r = run(&[xpub_input()], &Declarations::default(), &standard_facts(&w, "complete"), 20).unwrap();
         assert_eq!(r.outputs.len(), 3);
@@ -144,7 +144,7 @@ mod report {
     }
 
     #[test]
-    fn cassant_another_network_or_a_zero_gap_limit_is_refused() {
+    fn breaking_another_network_or_a_zero_gap_limit_is_refused() {
         let w = wallet();
         let text = standard_facts(&w, "complete").replace("\"bitcoin\"", "\"testnet\"");
         assert!(matches!(
@@ -156,7 +156,7 @@ mod report {
     }
 
     #[test]
-    fn neutre_reports_differ_only_by_the_facts_digest_whatever_the_order_of_facts_and_runs() {
+    fn neutral_reports_differ_only_by_the_facts_digest_whatever_the_order_of_facts_and_runs() {
         let w = wallet();
         let text = standard_facts(&w, "complete");
         let first = run(&[xpub_input()], &Declarations::default(), &text, 20).unwrap();
@@ -189,7 +189,7 @@ mod report {
     }
 
     #[test]
-    fn derive_the_report_matches_its_schema_totals_and_digest() {
+    fn derived_the_report_matches_its_schema_totals_and_digest() {
         let w = wallet();
         let r = run(&[xpub_input()], &Declarations::default(), &standard_facts(&w, "partial"), 20).unwrap();
         let text = r.to_json_pretty();
@@ -224,7 +224,7 @@ mod report {
     }
 
     #[test]
-    fn derive_the_version_named_in_the_notice_schema_and_readme_is_the_crate_constant() {
+    fn derived_the_version_named_in_the_notice_schema_and_readme_is_the_crate_constant() {
         let named = format!("BIP 362 version {}", bmk_core::BIP362_VERSION);
         assert!(NOTICE.starts_with(&format!("Levels follow {named} ")), "{NOTICE}");
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
@@ -308,7 +308,7 @@ mod schema {
     }
 
     #[test]
-    fn passant_reports_holding_every_evidence_and_attribute_match_the_schema() {
+    fn passing_reports_holding_every_evidence_and_attribute_match_the_schema() {
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
         let mut rules = std::collections::BTreeSet::new();
         let mut attributes = std::collections::BTreeSet::new();
@@ -354,7 +354,7 @@ mod schema {
     }
 
     #[test]
-    fn cassant_a_level_with_another_action_key_breaks_the_schema() {
+    fn breaking_a_level_with_another_action_key_breaks_the_schema() {
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
         let report = reports().remove(0).to_value();
         assert!(schema_check::errors(&schema, &report).is_empty());
@@ -382,7 +382,7 @@ mod schema {
     }
 
     #[test]
-    fn neutre_the_level_action_ties_accept_the_report_as_written() {
+    fn neutral_the_level_action_ties_accept_the_report_as_written() {
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
         for r in reports() {
             let mut v = r.to_value();
@@ -406,7 +406,7 @@ mod schema {
     }
 
     #[test]
-    fn derive_the_schema_ties_equal_level_action_and_the_by_level_totals() {
+    fn derived_the_schema_ties_equal_level_action_and_the_by_level_totals() {
         let schema: Value = serde_json::from_str(SCHEMA).unwrap();
         for level in Level::ALL {
             let tie = &schema["properties"]["summary"]["properties"]["by_level"]["properties"][level.as_str()];
@@ -455,7 +455,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn passant_used_scripts_extend_the_scan() {
+    fn passing_used_scripts_extend_the_scan() {
         let w = wallet();
         let text = facts("complete", vec![utxo(1, &w.receive[15], 1, 1), utxo(2, &w.receive[30], 2, 1)], json!({}));
         let r = run(&[xpub_input()], &Declarations::default(), &text, 20).unwrap();
@@ -464,7 +464,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn passant_a_gap_limit_of_one_derives_one_past_the_last_used() {
+    fn passing_a_gap_limit_of_one_derives_one_past_the_last_used() {
         let w = wallet();
         let text = facts("complete", vec![utxo(1, &w.receive[0], 1, 1), utxo(2, &w.receive[2], 1, 1)], json!({}));
         let r = run(&[xpub_input()], &Declarations::default(), &text, 1).unwrap();
@@ -474,7 +474,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn passant_a_script_used_only_by_its_transaction_count_extends_the_scan() {
+    fn passing_a_script_used_only_by_its_transaction_count_extends_the_scan() {
         let w = wallet();
         let far = vec![utxo(1, &w.receive[30], 5, 1)];
         let used = json!({ "scripts": [ { "script_pubkey": w.receive[15].to_hex_string(), "tx_count": 1 } ] });
@@ -486,7 +486,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn cassant_a_zero_or_oversize_gap_limit_is_refused() {
+    fn breaking_a_zero_or_oversize_gap_limit_is_refused() {
         let w = wallet();
         let text = standard_facts(&w, "complete");
         assert_eq!(run(&[xpub_input()], &Declarations::default(), &text, 0).unwrap_err(), ScanError::GapLimitZero);
@@ -531,7 +531,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn cassant_facts_that_mark_every_script_used_stop_at_the_index_limit_with_a_warning() {
+    fn breaking_facts_that_mark_every_script_used_stop_at_the_index_limit_with_a_warning() {
         let w = wallet();
         let text = facts("complete", vec![utxo(1, &w.receive[3], 1, 1)], json!({}));
         let parsed = parse_facts(&text).unwrap();
@@ -549,7 +549,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn neutre_a_larger_gap_limit_adds_only_unused_scripts() {
+    fn neutral_a_larger_gap_limit_adds_only_unused_scripts() {
         let w = wallet();
         let text = standard_facts(&w, "complete");
         let small = run(&[xpub_input()], &Declarations::default(), &text, 5).unwrap();
@@ -568,7 +568,7 @@ mod gap_limit {
     }
 
     #[test]
-    fn derive_derived_counts_follow_last_used_plus_one_plus_gap() {
+    fn derived_derived_counts_follow_last_used_plus_one_plus_gap() {
         let w = wallet();
         // The used index must be within reach (below the gap limit), otherwise
         // the scan stops before it (see the inverse test above).
@@ -597,7 +597,7 @@ mod declared_xpub_attribute {
     }
 
     #[test]
-    fn passant_a_declared_account_key_marks_every_output_of_its_descriptor() {
+    fn passing_a_declared_account_key_marks_every_output_of_its_descriptor() {
         let w = wallet();
         let r = run(&[xpub_input()], &declared(BIP84_ZPUB), &standard_facts(&w, "complete"), 20).unwrap();
         assert!(r.outputs.iter().all(marked));
@@ -612,7 +612,7 @@ mod declared_xpub_attribute {
     }
 
     #[test]
-    fn cassant_a_declared_root_key_does_not_mark_hardened_accounts() {
+    fn breaking_a_declared_root_key_does_not_mark_hardened_accounts() {
         let w = wallet();
         let input = ScanInput::Descriptor {
             parsed: parse_descriptor(
@@ -632,7 +632,7 @@ mod declared_xpub_attribute {
     }
 
     #[test]
-    fn neutre_the_attribute_never_changes_level_or_action() {
+    fn neutral_the_attribute_never_changes_level_or_action() {
         let w = wallet();
         let text = standard_facts(&w, "partial");
         let plain = run(&[xpub_input()], &Declarations::default(), &text, 20).unwrap();
@@ -644,7 +644,7 @@ mod declared_xpub_attribute {
     }
 
     #[test]
-    fn neutre_input_order_changes_neither_the_attributes_nor_the_declaration_counts() {
+    fn neutral_input_order_changes_neither_the_attributes_nor_the_declaration_counts() {
         // The same script from a single-key descriptor and from the extended
         // key: the declaration reaches it whichever input comes first.
         let w = wallet();
@@ -684,7 +684,7 @@ mod declared_xpub_attribute {
     }
 
     #[test]
-    fn derive_declaration_counts_equal_marked_outputs() {
+    fn derived_declaration_counts_equal_marked_outputs() {
         let w = wallet();
         let r = run(&[xpub_input()], &declared(BIP84_ZPUB), &standard_facts(&w, "complete"), 20).unwrap();
         let n = r.outputs.iter().filter(|o| marked(o)).count() as u64;
@@ -745,7 +745,7 @@ mod signed_message_attribute {
     }
 
     #[test]
-    fn passant_the_recovered_key_marks_outputs_committing_to_it() {
+    fn passing_the_recovered_key_marks_outputs_committing_to_it() {
         let (wpkh, pkh) = scripts(5);
         let (other, _) = scripts(6);
         let addresses: Vec<String> = [&wpkh, &pkh, &other]
@@ -762,7 +762,7 @@ mod signed_message_attribute {
     }
 
     #[test]
-    fn cassant_a_message_for_a_key_outside_the_inputs_marks_nothing() {
+    fn breaking_a_message_for_a_key_outside_the_inputs_marks_nothing() {
         let (wpkh, _) = scripts(6);
         let address = Address::from_script(&wpkh, Network::Bitcoin).unwrap().to_string();
         let text = facts("complete", vec![utxo(1, &wpkh, 10, 1)], json!({}));
@@ -772,7 +772,7 @@ mod signed_message_attribute {
     }
 
     #[test]
-    fn neutre_the_attribute_never_changes_level_or_action() {
+    fn neutral_the_attribute_never_changes_level_or_action() {
         let (wpkh, pkh) = scripts(5);
         let addresses: Vec<String> =
             [&wpkh, &pkh].iter().map(|s| Address::from_script(s, Network::Bitcoin).unwrap().to_string()).collect();
@@ -797,7 +797,7 @@ mod signed_message_attribute {
     }
 
     #[test]
-    fn derive_the_descriptor_key_list_finds_what_the_address_cannot() {
+    fn derived_the_descriptor_key_list_finds_what_the_address_cannot() {
         let k = public(5);
         let ms =
             parse_descriptor(&format!("wsh(multi(1,{k},{}))", public(6)), Network::Bitcoin, "descriptor 1").unwrap();
@@ -835,7 +835,7 @@ mod p2mr_attribute {
     }
 
     #[test]
-    fn passant_a_p2mr_output_before_activation_is_flagged_and_warned() {
+    fn passing_a_p2mr_output_before_activation_is_flagged_and_warned() {
         let r = run_with(&p2mr(), false);
         assert!(flagged(&r));
         assert_eq!(r.summary.p2mr_pre_activation.outputs, 1);
@@ -843,7 +843,7 @@ mod p2mr_attribute {
     }
 
     #[test]
-    fn cassant_a_v2_program_of_another_length_is_undetermined_and_not_flagged() {
+    fn breaking_a_v2_program_of_another_length_is_undetermined_and_not_flagged() {
         let mut s = vec![0x52, 0x10];
         s.extend([0x42; 16]);
         let r = run_with(&ScriptBuf::from_bytes(s), false);
@@ -852,7 +852,7 @@ mod p2mr_attribute {
     }
 
     #[test]
-    fn neutre_activation_changes_the_flag_only() {
+    fn neutral_activation_changes_the_flag_only() {
         let (before, after) = (run_with(&p2mr(), false), run_with(&p2mr(), true));
         assert_eq!(
             (before.outputs[0].level, before.outputs[0].action),
@@ -867,7 +867,7 @@ mod p2mr_attribute {
     }
 
     #[test]
-    fn derive_summary_counts_the_flagged_outputs() {
+    fn derived_summary_counts_the_flagged_outputs() {
         let r = run_with(&p2mr(), false);
         let n = r
             .outputs

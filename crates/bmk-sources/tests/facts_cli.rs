@@ -88,8 +88,8 @@ fn read(p: &Path) -> Value {
 }
 
 #[test]
-fn passant_a_record_of_the_index_reaches_the_facts_and_the_scan_finds_the_output_exposed() {
-    let d = dir("passant");
+fn passing_a_record_of_the_index_reaches_the_facts_and_the_scan_finds_the_output_exposed() {
+    let d = dir("passing");
     let (h, script) = p2wpkh(1);
     let tables = write_tables(&d, &[h]);
     let facts = write_facts(&d, HEIGHT, &[&script]);
@@ -123,8 +123,8 @@ fn passant_a_record_of_the_index_reaches_the_facts_and_the_scan_finds_the_output
 }
 
 #[test]
-fn cassant_facts_of_another_height_or_tampered_tables_are_refused_and_nothing_is_written() {
-    let d = dir("cassant");
+fn breaking_facts_of_another_height_or_tampered_tables_are_refused_and_nothing_is_written() {
+    let d = dir("breaking");
     let (h, script) = p2wpkh(1);
     let tables = write_tables(&d, &[h]);
     let other = write_facts(&d, HEIGHT - 1, &[&script]);
@@ -145,8 +145,8 @@ fn cassant_facts_of_another_height_or_tampered_tables_are_refused_and_nothing_is
 }
 
 #[test]
-fn neutre_joining_the_same_tables_twice_lists_each_record_once() {
-    let d = dir("neutre");
+fn neutral_joining_the_same_tables_twice_lists_each_record_once() {
+    let d = dir("neutral");
     let (h, script) = p2wpkh(1);
     let tables = write_tables(&d, &[h]);
     let facts = write_facts(&d, HEIGHT, &[&script]);
@@ -190,7 +190,7 @@ fn inverse_an_output_the_tables_do_not_hold_gets_no_record_and_stays_undetermine
 }
 
 #[test]
-fn derive_the_record_written_is_the_witness_program_of_bip_173_for_the_generator_key() {
+fn derived_the_record_written_is_the_witness_program_of_bip_173_for_the_generator_key() {
     // BIP 173's example: the compressed generator point G pays to bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4,
     // whose witness program is 751e76e8199196d454941c45d1b3a323f1433bd6.
     let g = bitcoin::hex::FromHex::from_hex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
@@ -201,7 +201,7 @@ fn derive_the_record_written_is_the_witness_program_of_bip_173_for_the_generator
         .expect("address")
         .assume_checked()
         .script_pubkey();
-    let d = dir("derive");
+    let d = dir("derived");
     let tables = write_tables(&d, &[h]);
     let facts = write_facts(&d, HEIGHT, &[&script]);
     let out = d.join("out.json");

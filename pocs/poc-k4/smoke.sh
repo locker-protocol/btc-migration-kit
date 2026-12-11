@@ -46,7 +46,7 @@ SDK_OTHER=/Library/Developer/CommandLineTools/SDKs/MacOSX15.5.sdk
 
 fail() { echo "POC-K4 smoke: FAIL: $*" >&2; exit 1; }
 step() { echo "== $*"; }
-# Every check that passed is printed with its class (PASSANT, CASSANT, NEUTRE, INVERSE, DERIVE); a
+# Every check that passed is printed with its class (PASSING, BREAKING, NEUTRAL, INVERSE, DERIVED); a
 # failed one stops the run.
 classes=""
 ok() { echo "   ok: $*"; classes="$classes ${1%%:*}"; }
@@ -65,11 +65,11 @@ step "work folder $RUN"
 step "1. tools"
 idle
 (cd "$HERE" && cargo build --release --locked -j 4 -q) || fail "k4-sign does not build"
-ok "PASSANT: k4-sign built"
+ok "PASSING: k4-sign built"
 sh "$HERE/containers.sh" pull > /dev/null || fail "the pinned image cannot be pulled"
-ok "PASSANT: pinned builder image present"
+ok "PASSING: pinned builder image present"
 v=$(sh "$HERE/containers.sh" minisign-image) || fail "no minisign image"
-ok "PASSANT: C minisign in $MINISIGN_IMAGE: $v"
+ok "PASSING: C minisign in $MINISIGN_IMAGE: $v"
 
 step "2. source bundle"
 idle
@@ -77,7 +77,7 @@ $REL bundle "$RUN/bundle-1" > "$RUN/bundle-1.log" 2>&1 || { cat "$RUN/bundle-1.l
 $REL bundle "$RUN/bundle-2" > "$RUN/bundle-2.log" 2>&1 || { cat "$RUN/bundle-2.log"; fail "bundle"; }
 B=$RUN/bundle-1/$TOP-src.tar.gz
 same "$B" "$RUN/bundle-2/$TOP-src.tar.gz" || fail "the bundle is not deterministic"
-ok "DERIVE: made twice, same bytes: $(sha "$B")"
+ok "DERIVED: made twice, same bytes: $(sha "$B")"
 T=$RUN/tarcheck
 mkdir -p "$T/x"
 tar -xzf "$B" -C "$T/x"
@@ -89,7 +89,7 @@ python3 -I "$HERE/bundle.py" pack "$T/x/$TOP" "$TOP" 1796688000 "$T/repack-2.tar
 ! same "$T/naive-1.tgz" "$T/naive-2.tgz" || fail "expected the naive tars to differ"
 ok "INVERSE: naive tar of the same tree before and after its times change: $(sha "$T/naive-1.tgz" | cut -c 1-16) and $(sha "$T/naive-2.tgz" | cut -c 1-16)"
 same "$B" "$T/repack-1.tar.gz" && same "$B" "$T/repack-2.tar.gz" || fail "repacking the extracted bundle changed its bytes"
-ok "NEUTRE: the extracted bundle repacks to the bundle's bytes, before and after the time change"
+ok "NEUTRAL: the extracted bundle repacks to the bundle's bytes, before and after the time change"
 rm -rf "$T/x"
 
 step "3. macOS builds"
@@ -112,25 +112,25 @@ RA=$RUN/mac/release-a/out/bmk
 same "$RA" "$RUN/mac/zz-second/release-b/out/bmk" || fail "the release builds differ"
 n=$(leaks "$RA" "$DATA|/Users/|/private/|/var/folders")
 [ "$n" -eq 0 ] || fail "the release binary holds $n paths of the builder"
-ok "DERIVE: release builds from two folders: same bytes $(sha "$RA"); no path of the builder"
+ok "DERIVED: release builds from two folders: same bytes $(sha "$RA"); no path of the builder"
 idle
 env MACOSX_DEPLOYMENT_TARGET=14.0 RUSTFLAGS='-C target-cpu=native' CARGO_PROFILE_RELEASE_OPT_LEVEL=1 \
     CFLAGS=-O0 RUSTC_WRAPPER=/usr/bin/false CARGO_TARGET_DIR=/nonexistent TZ=Asia/Tokyo LC_ALL=fr_FR.UTF-8 \
     $REL build-macos "$B" "$RUN/mac/third/release-c"
 same "$RA" "$RUN/mac/third/release-c/out/bmk" || fail "the caller's environment changed the release build"
-ok "NEUTRE: release build under a hostile caller environment: same bytes"
+ok "NEUTRAL: release build under a hostile caller environment: same bytes"
 if K4_SDK=$SDK_OTHER $REL build-macos "$B" "$RUN/mac/sdk-refused" > "$RUN/sdk-refused.log" 2>&1; then
     fail "an unpinned SDK was accepted"
 fi
 grep -q "the recipe pins 26.0" "$RUN/sdk-refused.log" || fail "unexpected refusal: $(cat "$RUN/sdk-refused.log")"
 [ ! -e "$RUN/mac/sdk-refused" ] || fail "the refused build wrote its folder"
-ok "CASSANT: SDK 15.5 refused by the pin, nothing written"
+ok "BREAKING: SDK 15.5 refused by the pin, nothing written"
 idle
 K4_SDK=$SDK_OTHER K4_SDK_VERSION=15.5 $REL build-macos "$B" "$RUN/mac/sdk-15"
 S15=$RUN/mac/sdk-15/out/bmk
 ! same "$RA" "$S15" || fail "expected the SDK to change the binary"
 otool -l "$S15" | grep -q 'sdk 15.5' && otool -l "$RA" | grep -q 'sdk 26.0' || fail "SDK versions not where expected"
-ok "DERIVE: with the pin overridden, SDK 15.5 changes $(cmp -l "$RA" "$S15" | wc -l | tr -d ' ') bytes (SDK $(otool -l "$S15" | sed -n 's/^ *sdk //p') against 26.0, libSystem $(otool -L "$S15" | sed -n 's/.*libSystem.*current version \([0-9.]*\).*/\1/p') against $(otool -L "$RA" | sed -n 's/.*libSystem.*current version \([0-9.]*\).*/\1/p'))"
+ok "DERIVED: with the pin overridden, SDK 15.5 changes $(cmp -l "$RA" "$S15" | wc -l | tr -d ' ') bytes (SDK $(otool -l "$S15" | sed -n 's/^ *sdk //p') against 26.0, libSystem $(otool -L "$S15" | sed -n 's/.*libSystem.*current version \([0-9.]*\).*/\1/p') against $(otool -L "$RA" | sed -n 's/.*libSystem.*current version \([0-9.]*\).*/\1/p'))"
 
 step "4. Linux builds (containers of the pinned image, network off)"
 idle
@@ -142,7 +142,7 @@ same "$LA" "$RUN/linux/linux-b/out/bmk" || fail "the Linux builds differ"
 file "$LA" | grep -q 'statically linked' || fail "the Linux binary is not static: $(file "$LA")"
 n=$(leaks "$LA" "/a/src|/a/cargo|/zz/other|/root/")
 [ "$n" -eq 0 ] || fail "the Linux binary holds $n paths of the builder"
-ok "DERIVE: Linux builds under /a and /zz/other/place: same bytes $(sha "$LA"); static; no path of the builder"
+ok "DERIVED: Linux builds under /a and /zz/other/place: same bytes $(sha "$LA"); static; no path of the builder"
 
 step "5. release: sums and signatures"
 D=$RUN/dist
@@ -174,7 +174,7 @@ for m in a b; do
     valid=$((valid + 1))
 done
 [ "$valid" -eq 2 ] || fail "2 valid signatures of 2 required"
-ok "PASSANT: SHA256SUMS signed by maintainer-a and maintainer-b: 2 of 2 valid for minisign, minisign-verify and the C minisign"
+ok "PASSING: SHA256SUMS signed by maintainer-a and maintainer-b: 2 of 2 valid for minisign, minisign-verify and the C minisign"
 python3 -I -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[0] = ord("0") if b[0] != ord("0") else ord("1"); open(sys.argv[2], "wb").write(b)' \
     "$D/SHA256SUMS" "$RUN/SHA256SUMS.altered"
 if "$K4" verify --pub "$K/maintainer-a.pub" --file "$RUN/SHA256SUMS.altered" --sig "$D/SHA256SUMS.maintainer-a.minisig" > /dev/null 2>&1; then
@@ -183,14 +183,14 @@ fi
 if cminisign "$K/maintainer-a.pub" "$RUN/SHA256SUMS.altered" "$D/SHA256SUMS.maintainer-a.minisig" > /dev/null 2>&1; then
     fail "the C minisign accepted an altered SHA256SUMS"
 fi
-ok "CASSANT: an altered SHA256SUMS is refused by k4-sign and by the C minisign"
+ok "BREAKING: an altered SHA256SUMS is refused by k4-sign and by the C minisign"
 if "$K4" verify --pub "$K/maintainer-b.pub" --file "$D/SHA256SUMS" --sig "$D/SHA256SUMS.maintainer-a.minisig" > /dev/null 2>&1; then
     fail "k4-sign accepted a signature under the other key"
 fi
 if cminisign "$K/maintainer-b.pub" "$D/SHA256SUMS" "$D/SHA256SUMS.maintainer-a.minisig" > /dev/null 2>&1; then
     fail "the C minisign accepted a signature under the other key"
 fi
-ok "CASSANT: a signature checked against the other key is refused by both"
+ok "BREAKING: a signature checked against the other key is refused by both"
 (cd "$D" && shasum -a 256 -c SHA256SUMS > /dev/null) || fail "shasum -c refused the release"
 docker run --rm --name poc-k4-sha256sum --network none -v "$D:/dist:ro" -w /dist debian:bookworm-slim \
     sha256sum -c SHA256SUMS > /dev/null || fail "sha256sum (Debian) refused the release"
@@ -200,7 +200,7 @@ python3 -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read());
     "$RUN/altered/$LINUX_BIN"
 cp "$D/$MAC_BIN" "$RUN/altered/"
 if (cd "$RUN/altered" && shasum -a 256 -c SHA256SUMS > /dev/null 2>&1); then fail "shasum accepted an altered binary"; fi
-ok "CASSANT: the sums pass shasum (macOS) and sha256sum (Debian); a binary altered by one byte fails"
+ok "BREAKING: the sums pass shasum (macOS) and sha256sum (Debian); a binary altered by one byte fails"
 
 step "6. the binaries agree"
 F=$RUN/func
@@ -216,8 +216,8 @@ docker run --rm --name poc-k4-run-linux --network none -v "$D:/dist:ro" -v "$F/k
         --addresses examples/regtest-addresses.txt --out /o/report-linux.json 2> /dev/null" || fail "Linux: bmk failed"
 same "$F/o/vectors-mac.txt" "$F/o/vectors-linux.txt" || fail "the vector runs differ"
 same "$F/o/report-mac.json" "$F/o/report-linux.json" || fail "the reports differ"
-ok "DERIVE: vectors: $(tail -n 1 "$F/o/vectors-mac.txt" | cut -c 1-80)..."
-ok "DERIVE: scan reports identical on macOS and in Debian (static binary), digest $(jq -r .digest "$F/o/report-mac.json")"
+ok "DERIVED: vectors: $(tail -n 1 "$F/o/vectors-mac.txt" | cut -c 1-80)..."
+ok "DERIVED: scan reports identical on macOS and in Debian (static binary), digest $(jq -r .digest "$F/o/report-mac.json")"
 
 {
     echo "POC-K4 run $RUN"
@@ -231,7 +231,7 @@ ok "DERIVE: scan reports identical on macOS and in Debian (static binary), diges
     echo "trusted comment    $TC"
 } > "$RUN/summary.txt"
 cat "$RUN/summary.txt"
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) fail "class $c has no case" ;;

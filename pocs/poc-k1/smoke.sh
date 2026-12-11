@@ -6,8 +6,8 @@
 # Builds the POC and the kit's own bmk, starts (or reuses) the two containers, plays the eight
 # scenarios on a fresh set of wallets, writes chain facts from the local index (full mode) and
 # from electrs (light mode, with and without neighbour scripts), scans them with the kit's bmk
-# unchanged, and checks every output's level. Every check is named by its class (PASSANT, CASSANT,
-# NEUTRE, INVERSE, DERIVE). The containers are stopped at the end (docker stop; K1_KEEP=1 keeps them).
+# unchanged, and checks every output's level. Every check is named by its class (PASSING, BREAKING,
+# NEUTRAL, INVERSE, DERIVED). The containers are stopped at the end (docker stop; K1_KEEP=1 keeps them).
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -74,25 +74,25 @@ PENDING=$(jq -r .mempool_spend "$OUT/state.json")
 
 "$K1" full --rest "$REST" --index-dir "$DATA/index" --descriptor-file "$DESC" \
     --out "$OUT/facts-full.json" 2>"$OUT/full.log"
-check "DERIVE: the local index reports the stale block it dropped" grep -q "dropped height .* block $STALE" "$OUT/full.log"
+check "DERIVED: the local index reports the stale block it dropped" grep -q "dropped height .* block $STALE" "$OUT/full.log"
 "$K1" light --electrum "$ELECTRUM" --wait-tip "$TIP" --descriptor-file "$DESC" \
     --out "$OUT/facts-light.json" 2>"$OUT/light.log"
 "$K1" light --no-neighbours --electrum "$ELECTRUM" --wait-tip "$TIP" --descriptor-file "$DESC" \
     --out "$OUT/facts-light-bare.json" 2>"$OUT/light-bare.log"
 for m in full light light-bare; do
     scan "$m"
-    check "CASSANT: $m: neither the reorganised spend nor the unconfirmed one is in the facts" \
+    check "BREAKING: $m: neither the reorganised spend nor the unconfirmed one is in the facts" \
         jq -e --arg t "$SPEND" --arg u "$PENDING" '[.transactions[].txid] | (index($t) == null and index($u) == null)' \
         "$OUT/facts-$m.json"
 done
-check "NEUTRE: light: the unconfirmed spend was seen and ignored, it changes no fact" \
+check "NEUTRAL: light: the unconfirmed spend was seen and ignored, it changes no fact" \
     jq -e '.source | test("[1-9][0-9]* unconfirmed history entries ignored")' "$OUT/facts-light.json"
 
 cat "$OUT/full-before.log" "$OUT/full.log" "$OUT/light.log" "$OUT/light-bare.log"
 if python3 -I "$HERE/scenarios/check.py" "$OUT" > "$OUT/check.log"; then :; else fails=$((fails + 1)); fi
 cat "$OUT/check.log"
 classes="$classes $(sed -nE 's/^(PASS|FAIL) ([A-Z]+):.*/\2/p' "$OUT/check.log" | tr '\n' ' ')"
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) echo "FAIL class $c has no case"; fails=$((fails + 1)) ;;

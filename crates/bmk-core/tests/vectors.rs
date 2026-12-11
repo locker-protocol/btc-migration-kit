@@ -26,7 +26,7 @@ const TEXT_VECTORS: &str = include_str!("../../../vectors/bip362-0.8.1-text.json
 const REFERENCE_VECTORS: &str = include_str!("../../../vectors/reference/test_vectors.json");
 
 #[test]
-fn derive_bip362_document_script_vectors() {
+fn derived_bip362_document_script_vectors() {
     let (run, _) = run_text_vectors(TEXT_VECTORS).expect("vectors file");
     assert!(run.failures.is_empty(), "{:#?}", run.failures);
     assert_eq!(run.script, 11);
@@ -149,7 +149,7 @@ fn history_scenarios() -> Vec<(&'static str, &'static str, EvidenceIndex, bitcoi
 }
 
 #[test]
-fn derive_bip362_document_history_conditions() {
+fn derived_bip362_document_history_conditions() {
     let (_, conditions) = run_text_vectors(TEXT_VECTORS).expect("vectors file");
     assert_eq!(conditions.len(), 13);
     let scenarios = history_scenarios();
@@ -175,7 +175,7 @@ fn required(variable: &str, what: &str) -> String {
 }
 
 #[test]
-fn derive_bip362_reference_vectors() {
+fn derived_bip362_reference_vectors() {
     // Embedded since M1b (vectors/reference, CC0 1.0): a fresh clone runs them with no variable.
     let run = run_reference_vectors(REFERENCE_VECTORS).expect("reference vectors");
     assert_eq!(run.total(), 145, "the embedded file no longer holds the 145 vectors");
@@ -200,7 +200,7 @@ fn derive_bip362_reference_vectors() {
 }
 
 #[test]
-fn derive_bip362_document_appendix_a() {
+fn derived_bip362_document_appendix_a() {
     let (run, _) = run_text_vectors(TEXT_VECTORS).expect("vectors file");
     assert!(run.failures.is_empty(), "{:#?}", run.failures);
     assert_eq!(run.appendix_a, 4);
@@ -213,7 +213,7 @@ fn derive_bip362_document_appendix_a() {
 }
 
 #[test]
-fn cassant_a_vectors_file_of_another_version_or_with_a_wrong_row_fails() {
+fn breaking_a_vectors_file_of_another_version_or_with_a_wrong_row_fails() {
     let mut altered: serde_json::Value = serde_json::from_str(TEXT_VECTORS).unwrap();
     altered["bip362_version"] = serde_json::json!("0.7.0");
     let (run, _) = run_text_vectors(&altered.to_string()).unwrap();
@@ -293,7 +293,7 @@ fn document_rows(text: &str) -> Vec<(String, String, String, String)> {
 
 #[test]
 #[ignore = "needs BIP362_TEXT, the path to bip-0362.md of bitcoin/bips pull request 2294; run with -- --include-ignored"]
-fn derive_copied_vectors_match_bip_document() {
+fn derived_copied_vectors_match_bip_document() {
     let path = required("BIP362_TEXT", "bip-0362.md of bitcoin/bips pull request 2294");
     let text = std::fs::read_to_string(&path).expect("read BIP362_TEXT");
     let rows = document_rows(&text);
@@ -330,7 +330,7 @@ fn derive_copied_vectors_match_bip_document() {
 }
 
 #[test]
-fn neutre_text_vectors_ignore_history_coverage() {
+fn neutral_text_vectors_ignore_history_coverage() {
     // The script vectors are levels "with no derived disclosure": a structural
     // level does not depend on history coverage.
     let (run, _) = run_text_vectors(TEXT_VECTORS).unwrap();

@@ -48,7 +48,7 @@ SERVER_PID=
 fail() { echo "POC-K3 smoke: FAIL: $*" >&2; exit 1; }
 idle() { :; }
 step() { echo "== $*"; }
-# Every check that passed is printed with its class (PASSANT, CASSANT, NEUTRE, INVERSE, DERIVE); a
+# Every check that passed is printed with its class (PASSING, BREAKING, NEUTRAL, INVERSE, DERIVED); a
 # failed one stops the run (later steps need it).
 classes=""
 ok() { echo "   ok: $*"; classes="$classes ${1%%:*}"; }
@@ -114,7 +114,7 @@ done
 cd "$OUT"
 [ "$(jq '[.inputs[].value_sats] | add' a/plan.json)" = 95000000 ] || fail "plan A should move 0.95 BTC"
 [ "$(jq '[.inputs[].value_sats] | add' b/plan.json)" = 195000000 ] || fail "plan B should move 1.95 BTC"
-ok "PASSANT: plan A moves 0.95 BTC in $(jq '.inputs | length' a/plan.json) inputs; plan B moves 1.95 BTC"
+ok "PASSING: plan A moves 0.95 BTC in $(jq '.inputs | length' a/plan.json) inputs; plan B moves 1.95 BTC"
 
 step "3. test keys, policy, data directory, local API"
 "$APPROVER" keygen --run "$RUN" --out-dir keys --names treasury-1,treasury-2,risk-1,outsider,log
@@ -150,18 +150,18 @@ rpcf() {
 rpc getinfo '{}' api-getinfo.json
 jq -e '.result.log.ok and .result.writes and .result.network == "regtest"' api-getinfo.json >/dev/null || fail "getinfo"
 LOGID=$(jq -r .result.log.log_id api-getinfo.json)
-ok "PASSANT: getinfo: policy $(jq -r .result.policy.sha256 api-getinfo.json | cut -c1-16)..., log $(echo "$LOGID" | cut -c1-16)... of $(jq .result.log.entries api-getinfo.json) entry"
+ok "PASSING: getinfo: policy $(jq -r .result.policy.sha256 api-getinfo.json | cut -c1-16)..., log $(echo "$LOGID" | cut -c1-16)... of $(jq .result.log.entries api-getinfo.json) entry"
 
 step "4. batches: A added; B refused over the cap by the API, then by the command line"
 rpcf addbatch plan a/plan.json api-add-a.json
 jq -e '.result.batch == 1 and .result.state == "pending_approval" and .result.quorum == 2' api-add-a.json >/dev/null ||
     fail "batch A was not added with a quorum of 2: $(cat api-add-a.json)"
-ok "PASSANT: API addbatch A: batch 1, pending, quorum 2 (0.95 BTC is above the 0.5 BTC threshold)"
+ok "PASSING: API addbatch A: batch 1, pending, quorum 2 (0.95 BTC is above the 0.5 BTC threshold)"
 rpcf addbatch plan b/plan.json api-add-b.json
 jq -e '.error.code == 10 and .error.data.batch == 2 and (.error.data.reasons | length) == 1
        and (.error.data.reasons[0] | startswith("cap per batch: 195000000 sats to move, cap 150000000 sats"))' \
     api-add-b.json >/dev/null || fail "batch B was not refused for the cap alone: $(cat api-add-b.json)"
-ok "CASSANT: API addbatch B: $(jq -r .error.message api-add-b.json)"
+ok "BREAKING: API addbatch B: $(jq -r .error.message api-add-b.json)"
 rc "$K3" addbatch --data custody --plan b/plan.json >cli-add-b.json 2>cli-add-b.log
 [ "$RC" = 3 ] || fail "the command line did not refuse batch B (exit $RC)"
 [ "$(jq -c .error.data.reasons api-add-b.json)" = "$(jq -c .error.data.reasons cli-add-b.json)" ] ||
@@ -183,36 +183,36 @@ step "6. approvals"
 rc "$K3" gate --data custody --batch 1 --stage psbt >cli-gate-early.json 2>cli-gate-early.log
 [ "$RC" = 3 ] && jq -e '.error.data.reasons | any(startswith("approvals: 0 of 2"))' cli-gate-early.json >/dev/null ||
     fail "the PSBT gate passed without approvals"
-ok "CASSANT: gate psbt before approvals: refused (approvals 0 of 2)"
+ok "BREAKING: gate psbt before approvals: refused (approvals 0 of 2)"
 "$APPROVER" sign --key-file keys/treasury-1.secret.json --policy policy.toml --log-id "$LOGID" --plan a/plan.json --batch 1 \
     --out approval-t1.json 2>approval-t1.log
 rpcf approve approval approval-t1.json api-approve-t1.json
 jq -e '.result.approvals == 1 and .result.quorum == 2 and .result.state == "pending_approval"' api-approve-t1.json \
     >/dev/null || fail "first approval: $(cat api-approve-t1.json)"
-ok "PASSANT: API approve treasury-1: 1 of 2"
+ok "PASSING: API approve treasury-1: 1 of 2"
 rpcf approve approval approval-t1.json api-approve-t1-again.json
 jq -e '.error.code == 10 and (.error.data.reason | test("treasury-1 has approved this batch already"))' \
     api-approve-t1-again.json >/dev/null || fail "a second approval by the same approver was not refused"
-ok "CASSANT: API approve treasury-1 again: $(jq -r .error.message api-approve-t1-again.json)"
+ok "BREAKING: API approve treasury-1 again: $(jq -r .error.message api-approve-t1-again.json)"
 "$APPROVER" sign --key-file keys/risk-1.secret.json --policy policy.toml --log-id "$LOGID" --plan a/plan.json --batch 1 \
     --out approval-r1.json 2>/dev/null
 jq '.signature |= (.[0:10] + (if .[10:11] == "0" then "1" else "0" end) + .[11:])' approval-r1.json >approval-r1-bad.json
 rpcf approve approval approval-r1-bad.json api-approve-badsig.json
 jq -e '.error.code == 10 and (.error.data.reason | test("signature does not verify"))' api-approve-badsig.json \
     >/dev/null || fail "a broken signature was not refused"
-ok "CASSANT: API approve risk-1 with one signature nibble changed: $(jq -r .error.message api-approve-badsig.json)"
+ok "BREAKING: API approve risk-1 with one signature nibble changed: $(jq -r .error.message api-approve-badsig.json)"
 "$APPROVER" sign --key-file keys/outsider.secret.json --policy policy.toml --log-id "$LOGID" --plan a/plan.json --batch 1 \
     --out approval-outsider.json 2>/dev/null
 rpcf approve approval approval-outsider.json api-approve-outsider.json
 jq -e '.error.code == 10 and (.error.data.reason | test("not an approver of the policy"))' api-approve-outsider.json \
     >/dev/null || fail "an outsider's approval was not refused"
-ok "CASSANT: API approve outsider: $(jq -r .error.message api-approve-outsider.json)"
+ok "BREAKING: API approve outsider: $(jq -r .error.message api-approve-outsider.json)"
 "$APPROVER" sign --key-file keys/risk-1.secret.json --policy policy.toml --log-id "$LOGID" --plan b/plan.json --batch 1 \
     --out approval-wrong.json 2>/dev/null
 rpcf approve approval approval-wrong.json api-approve-wrong.json
 jq -e '.error.code == 10 and (.error.data.reason | test("not this batch"))' api-approve-wrong.json >/dev/null ||
     fail "a statement of another plan was not refused"
-ok "CASSANT: API approve risk-1 over plan B's statement for batch 1: $(jq -r .error.message api-approve-wrong.json)"
+ok "BREAKING: API approve risk-1 over plan B's statement for batch 1: $(jq -r .error.message api-approve-wrong.json)"
 "$K3" init --data custody-other --policy policy.toml --log-key-file keys/log.secret.json 2>/dev/null
 OTHER=$("$K3" getinfo --data custody-other | jq -r .log.log_id)
 "$APPROVER" sign --key-file keys/risk-1.secret.json --policy policy.toml --log-id "$OTHER" --plan a/plan.json \
@@ -220,21 +220,21 @@ OTHER=$("$K3" getinfo --data custody-other | jq -r .log.log_id)
 rpcf approve approval approval-other-log.json api-approve-other-log.json
 jq -e '.error.code == 10 and (.error.data.reason | test("not this batch"))' api-approve-other-log.json >/dev/null ||
     fail "an approval signed for another data directory was not refused"
-ok "CASSANT: API approve risk-1, signed for another data directory under the same policy: refused"
+ok "BREAKING: API approve risk-1, signed for another data directory under the same policy: refused"
 "$APPROVER" sign --key-file keys/treasury-2.secret.json --policy policy.toml --log-id "$LOGID" --plan a/plan.json --batch 1 \
     --out approval-t2.json 2>approval-t2.log
 "$K3" approve --data custody --approval approval-t2.json >cli-approve-t2.json
 jq -e '.approvals == 2 and .state == "approved"' cli-approve-t2.json >/dev/null || fail "second approval"
-ok "NEUTRE: the five refused approvals counted for nothing: CLI approve treasury-2 brings 1 of 2 to 2 of 2, batch 1 approved"
+ok "NEUTRAL: the five refused approvals counted for nothing: CLI approve treasury-2 brings 1 of 2 to 2 of 2, batch 1 approved"
 
 step "7. gate before the PSBT, PSBT (k2 psbt), Core signs, k2 finalize"
 rpc gate '{"batch":1,"stage":"psbt"}' api-gate-psbt.json
 jq -e '.result.allowed and .result.state == "psbt_allowed"' api-gate-psbt.json >/dev/null ||
     fail "gate psbt: $(cat api-gate-psbt.json)"
-ok "PASSANT: API gate psbt: allowed"
+ok "PASSING: API gate psbt: allowed"
 "$K2" psbt --plan a/plan.json --rest "$REST" --out unsigned.psbt 2>psbt.log
 "$K3" record --data custody --batch 1 --event psbt_created --psbt unsigned.psbt >cli-record-psbt.json
-ok "PASSANT: CLI record psbt_created ($(wc -c <unsigned.psbt | tr -d ' ') bytes, unsigned transaction = the plan's)"
+ok "PASSING: CLI record psbt_created ($(wc -c <unsigned.psbt | tr -d ' ') bytes, unsigned transaction = the plan's)"
 (cd a && $NODE core-sign --keys-secret keys-secret.json --psbt ../unsigned.psbt --out ../core-signed.psbt)
 "$K2" finalize --plan a/plan.json --unsigned unsigned.psbt --signed core-signed.psbt --out-tx final.hex \
     --out-report finalize.json 2>finalize.log
@@ -252,7 +252,7 @@ rc "$K3" gate --data custody --batch 1 --stage broadcast --tx changed.hex --fina
     >cli-gate-changed.json 2>cli-gate-changed.log
 [ "$RC" = 3 ] && jq -e '.error.data.reasons | any(test("approved plan"))' cli-gate-changed.json >/dev/null ||
     fail "a transaction with another lock time passed the gate"
-ok "CASSANT: CLI gate broadcast, lock time changed: refused ($(jq -r '.error.data.reasons[0]' cli-gate-changed.json))"
+ok "BREAKING: CLI gate broadcast, lock time changed: refused ($(jq -r '.error.data.reasons[0]' cli-gate-changed.json))"
 {
     printf '{"jsonrpc":"2.0","id":"gate","method":"gate","params":{"batch":1,"stage":"broadcast","tx_hex":"%s","finalize_report":' \
         "$(cat final.hex)"
@@ -262,7 +262,7 @@ ok "CASSANT: CLI gate broadcast, lock time changed: refused ($(jq -r '.error.dat
 post api-gate-broadcast.json
 jq -e '.result.allowed and .result.state == "broadcast_allowed"' api-gate-broadcast.json >/dev/null ||
     fail "gate broadcast: $(cat api-gate-broadcast.json)"
-ok "PASSANT: API gate broadcast: allowed"
+ok "PASSING: API gate broadcast: allowed"
 
 step "9. broadcast, mined, confirmed, checked after"
 TXID=$($NODE send --tx final.hex)
@@ -275,7 +275,7 @@ HEIGHT=$($CLI getblockheader "$BH" | jq -r .height)
 CONF=$($NODE confirmations --txid "$TXID")
 "$K3" record --data custody --batch 1 --event confirmed --txid "$TXID" --height "$HEIGHT" --block-hash "$BH" \
     --confirmations "$CONF" >cli-record-confirmed.json
-ok "PASSANT: broadcast $TXID (API record), confirmed at height $HEIGHT (CLI record)"
+ok "PASSING: broadcast $TXID (API record), confirmed at height $HEIGHT (CLI record)"
 (cd a && "$K1" full --rest "$REST" --index-dir "$INDEX" --descriptor-file watch-descriptors.json \
     --out facts-after.json 2>k1-after.log &&
     "$BMK" scan --network regtest --facts facts-after.json --descriptor-file watch-descriptors.json \
@@ -289,7 +289,7 @@ ok "PASSANT: broadcast $TXID (API record), confirmed at height $HEIGHT (CLI reco
 } >req.json
 post api-record-after.json
 jq -e '.result.recorded' api-record-after.json >/dev/null || fail "record after_checked: $(cat api-record-after.json)"
-ok "PASSANT: k2 after: $(tail -1 after.log | sed 's/^k2 after: //'); recorded (API)"
+ok "PASSING: k2 after: $(tail -1 after.log | sed 's/^k2 after: //'); recorded (API)"
 
 step "10. progress exported by the API and by the command line"
 rpc exportprogress '{"format":"json"}' api-export.json
@@ -304,7 +304,7 @@ jq -j .result.content api-export-csv.json >export-api.csv
 cmp -s export-api.csv export-cli.csv || fail "the CSV exports differ"
 jq -e '.batches[0].state == "verified" and .totals.refused == 2 and .totals.sats_moved_and_verified == 95000000
        and (.batches[0].approvals | map(.via)) == ["api", "cli"]' export-cli.json >/dev/null || fail "export content"
-ok "DERIVE: JSON and CSV identical by API and CLI; batch 1 verified, 2 refused; head seq $(jq .log_head.seq export-cli.json)"
+ok "DERIVED: JSON and CSV identical by API and CLI; batch 1 verified, 2 refused; head seq $(jq .log_head.seq export-cli.json)"
 sed 's/^/   | /' export-cli.csv
 
 step "11. the API refuses a request without the cookie, and another Host; verifylog against the export"
@@ -313,10 +313,10 @@ code=$(curl -s -o /dev/null -w '%{http_code}' --data-binary '{"jsonrpc":"2.0","i
 code=$(curl -s -o /dev/null -w '%{http_code}' -H @auth.hdr -H "Host: rebound.example:$PORT" \
     --data-binary '{"jsonrpc":"2.0","id":1,"method":"getinfo"}' "$URL")
 [ "$code" = 403 ] || fail "a request naming another Host got HTTP $code"
-ok "CASSANT: no cookie: HTTP 401; Host rebound.example: HTTP 403"
+ok "BREAKING: no cookie: HTTP 401; Host rebound.example: HTTP 403"
 rpcf verifylog head export-api.json api-verifylog.json
 jq -e '.result.ok and .result.export_head.ok' api-verifylog.json >/dev/null || fail "verifylog: $(cat api-verifylog.json)"
-ok "DERIVE: API verifylog: $(jq .result.entries api-verifylog.json) entries, the export's head found"
+ok "DERIVED: API verifylog: $(jq .result.entries api-verifylog.json) entries, the export's head found"
 rpc stop '{}' api-stop.json
 wait "$SERVER_PID" || true
 SERVER_PID=
@@ -338,7 +338,7 @@ altered() { # altered WHAT SEQ EXPECTED_SEQ TEXT
     rc "$K3" log-verify --log "log-$1.jsonl" --policy policy.toml >/dev/null 2>"log-$1.err"
     [ "$RC" = 4 ] || fail "log $1: not detected"
     grep -q "FAILED at seq $3: $4" "log-$1.err" || fail "log $1: $(cat "log-$1.err")"
-    ok "CASSANT: $1: $(sed 's/^k3 log-verify: //' "log-$1.err")"
+    ok "BREAKING: $1: $(sed 's/^k3 log-verify: //' "log-$1.err")"
 }
 altered edit "$SEQ_ADD" "$SEQ_ADD" "the entry's hash does not match its content"
 altered edit-rehash "$SEQ_APPROVAL" "$SEQ_APPROVAL" "signature invalid"
@@ -351,14 +351,14 @@ altered forge-append 0 "$N" "signature invalid"
 "$K3" log-verify --log log-cut.jsonl --policy policy.toml >/dev/null 2>log-cut.err || fail "the cut log should verify alone"
 rc "$K3" log-verify --log log-cut.jsonl --policy policy.toml --head export-cli.json >/dev/null 2>log-cut-head.err
 [ "$RC" = 4 ] && grep -q "entries cut off" log-cut-head.err || fail "the cut log was not found against the export"
-ok "DERIVE: cut by 2 entries: verifies alone ($(sed 's/^k3 log-verify: //' log-cut.err)); against the export: $(sed 's/^k3 log-verify: //' log-cut-head.err)"
+ok "DERIVED: cut by 2 entries: verifies alone ($(sed 's/^k3 log-verify: //' log-cut.err)); against the export: $(sed 's/^k3 log-verify: //' log-cut-head.err)"
 rm -rf custody-edited
 cp -R custody custody-edited
 cp log-edit.jsonl custody-edited/audit.log
 rc "$K3" approve --data custody-edited --approval approval-r1.json >edited-write.json 2>edited-write.err
 [ "$RC" = 4 ] && grep -q "does not verify" edited-write.err || fail "a data directory with an edited log accepted a write"
 "$K3" getinfo --data custody-edited | jq -e '.log.ok == false' >/dev/null || fail "getinfo of the edited log"
-ok "CASSANT: a data directory with an edited log: write refused (exit 4), getinfo says log ok false"
+ok "BREAKING: a data directory with an edited log: write refused (exit 4), getinfo says log ok false"
 
 step "13. allowed hours"
 python3 -I "$HERE/scenario/policy.py" --keys keys/keys-public.json --dest "$(cat a/dest-descriptor.txt)" \
@@ -374,7 +374,7 @@ done
 rc "$K3" gate --data custody-closed --batch 1 --stage psbt >closed-gate.json 2>closed-gate.err
 [ "$RC" = 3 ] && jq -e '(.error.data.reasons | length) == 1 and (.error.data.reasons[0] | startswith("allowed hours"))' \
     closed-gate.json >/dev/null || fail "the gate passed outside the allowed hours"
-ok "CASSANT: window three hours ahead, real clock: $(jq -r '.error.data.reasons[0]' closed-gate.json)"
+ok "BREAKING: window three hours ahead, real clock: $(jq -r '.error.data.reasons[0]' closed-gate.json)"
 AT=$(python3 -I -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) + d.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 "$K3" policy-eval --policy policy.toml --plan a/plan.json >eval-now.json 2>/dev/null || fail "policy-eval now"
 rc "$K3" policy-eval --policy policy.toml --plan a/plan.json --at "$AT" >eval-later.json 2>/dev/null
@@ -386,7 +386,7 @@ step "the audit log of the run"
 jq -r '"   \(.seq) \(.time) \(.via) \(.event)" + (if .data.batch then " batch \(.data.batch)" else "" end)
        + (if .data.stage then " \(.data.stage)" else "" end) + (if .data.reason then ": \(.data.reason)" else "" end)' \
     custody/audit.log
-for c in PASSANT CASSANT NEUTRE INVERSE DERIVE; do
+for c in PASSING BREAKING NEUTRAL INVERSE DERIVED; do
     case " $classes " in
     *" $c "*) ;;
     *) fail "class $c has no case" ;;

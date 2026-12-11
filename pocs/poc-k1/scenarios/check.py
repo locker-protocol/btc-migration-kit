@@ -100,19 +100,19 @@ def main():
     counted = len(expected) == 14 and scenarios == set(range(1, 9))
     neighbours = [e for e in expected if e["expected"]["light"] != e["expected"]["light_bare"]]
     oks = [
-        line(counted and mode_ok("full"), "PASSANT: full mode: the 14 outputs of the 8 scenarios at their expected level"),
-        line(counted and mode_ok("light"), "PASSANT: light mode: the 14 outputs at their expected level"),
+        line(counted and mode_ok("full"), "PASSING: full mode: the 14 outputs of the 8 scenarios at their expected level"),
+        line(counted and mode_ok("light"), "PASSING: light mode: the 14 outputs at their expected level"),
         line(counted and mode_ok("light_bare") and all(e["expected"]["light_bare"] == "UNDETERMINED" for e in neighbours),
-             "CASSANT: light mode without neighbour scripts: what it cannot see is UNDETERMINED, never a wrong level"),
+             "BREAKING: light mode without neighbour scripts: what it cannot see is UNDETERMINED, never a wrong level"),
         line(len(neighbours) == 3 and all(e["expected"]["light"] == "EXPOSED_AT_REST" for e in neighbours) and mode_ok("light"),
-             "DERIVE: three scenarios are found in light mode only through the neighbour scripts (other encodings of the same keys)"),
+             "DERIVED: three scenarios are found in light mode only through the neighbour scripts (other encodings of the same keys)"),
         line(counted and not any("pre-activation flag" in p for p in problems),
-             "DERIVE: the P2MR pre-activation flag is on exactly the two witness v2 outputs, in every mode"),
-        line(len(set(tips.values())) == 1, "NEUTRE: the three modes read the same tip"),
+             "DERIVED: the P2MR pre-activation flag is on exactly the two witness v2 outputs, in every mode"),
+        line(len(set(tips.values())) == 1, "NEUTRAL: the three modes read the same tip"),
     ]
     if problems or not all(oks):
         sys.exit(1)
-    print(f"PASS DERIVE: {len(expected)} outputs of 8 scenarios: every level as expected in the three modes")
+    print(f"PASS DERIVED: {len(expected)} outputs of 8 scenarios: every level as expected in the three modes")
 
 
 if __name__ == "__main__":

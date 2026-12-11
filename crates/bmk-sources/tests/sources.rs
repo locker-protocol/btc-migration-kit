@@ -50,7 +50,7 @@ fn block_of(n: u32) -> (Vec<Txid>, bitcoin::TxMerkleNode) {
 }
 
 #[test]
-fn passant_a_merkle_proof_puts_each_transaction_of_a_block_in_its_header() {
+fn passing_a_merkle_proof_puts_each_transaction_of_a_block_in_its_header() {
     let (txids, root) = block_of(7);
     let leaves: Vec<[u8; 32]> = txids.iter().map(|t| t.to_byte_array()).collect();
     for (i, t) in txids.iter().enumerate() {
@@ -59,7 +59,7 @@ fn passant_a_merkle_proof_puts_each_transaction_of_a_block_in_its_header() {
 }
 
 #[test]
-fn cassant_a_proof_with_a_changed_sibling_or_an_overlong_branch_proves_nothing() {
+fn breaking_a_proof_with_a_changed_sibling_or_an_overlong_branch_proves_nothing() {
     let (txids, root) = block_of(5);
     let leaves: Vec<[u8; 32]> = txids.iter().map(|t| t.to_byte_array()).collect();
     let mut b = branch(&leaves, 2);
@@ -80,7 +80,7 @@ fn inverse_the_same_branch_at_another_position_does_not_prove_inclusion() {
 }
 
 #[test]
-fn derive_the_root_from_a_branch_is_rust_bitcoin_s_root_and_a_64_byte_transaction_is_named() {
+fn derived_the_root_from_a_branch_is_rust_bitcoin_s_root_and_a_64_byte_transaction_is_named() {
     for n in [1u32, 2, 3, 9, 16] {
         let (txids, root) = block_of(n);
         let leaves: Vec<[u8; 32]> = txids.iter().map(|t| t.to_byte_array()).collect();
@@ -103,14 +103,14 @@ fn derive_the_root_from_a_branch_is_rust_bitcoin_s_root_and_a_64_byte_transactio
 }
 
 #[test]
-fn cassant_a_source_refuses_a_server_on_another_machine_unless_allowed() {
+fn breaking_a_source_refuses_a_server_on_another_machine_unless_allowed() {
     let e = resolve("192.0.2.1:50001", Reach::LocalOnly).expect_err("refused");
     assert!(e.contains("not on this machine") && e.contains("--allow-remote"), "{e}");
     assert!(resolve("192.0.2.1:50001", Reach::AllowRemote).is_ok());
 }
 
 #[test]
-fn passant_a_loopback_server_is_reached() {
+fn passing_a_loopback_server_is_reached() {
     assert!(resolve("127.0.0.1:50001", Reach::LocalOnly).is_ok());
     assert!(resolve("[::1]:50001", Reach::LocalOnly).is_ok());
 }
@@ -135,7 +135,7 @@ fn fake_electrum(then: Vec<u8>) -> String {
 }
 
 #[test]
-fn passant_the_electrum_client_reads_a_tip_from_a_header() {
+fn passing_the_electrum_client_reads_a_tip_from_a_header() {
     let header = bitcoin::constants::genesis_block(Network::Regtest).header;
     let reply = format!(
         "{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"height\":0,\"hex\":\"{}\"}}}}\n",
@@ -149,7 +149,7 @@ fn passant_the_electrum_client_reads_a_tip_from_a_header() {
 }
 
 #[test]
-fn cassant_an_overlong_electrum_reply_is_refused_without_reading_it_whole() {
+fn breaking_an_overlong_electrum_reply_is_refused_without_reading_it_whole() {
     // 64 MiB and one byte, never a newline: the client stops at its bound.
     let huge = vec![b'x'; (bmk_sources::electrum::MAX_LINE + 1) as usize];
     let mut el = Electrum::connect(&fake_electrum(huge), Reach::LocalOnly).expect("connect");
@@ -189,7 +189,7 @@ fn key(i: u8) -> [u8; 33] {
 }
 
 #[test]
-fn passant_tables_checked_against_their_sums_answer_lookups() {
+fn passing_tables_checked_against_their_sums_answer_lookups() {
     let a = hash160(&key(1));
     let b = hash160(&key(2));
     let dir = write_tables("tables-ok", &[a, b], &[[5; 20]], &[[6; 32]]);
@@ -203,7 +203,7 @@ fn passant_tables_checked_against_their_sums_answer_lookups() {
 }
 
 #[test]
-fn cassant_a_table_that_differs_from_its_sum_is_refused_before_any_lookup() {
+fn breaking_a_table_that_differs_from_its_sum_is_refused_before_any_lookup() {
     let dir = write_tables("tables-tampered", &[hash160(&key(1))], &[], &[]);
     let mut bytes = std::fs::read(dir.join("pubkey_hash_index.bin")).expect("read");
     bytes[0] ^= 1;
@@ -221,7 +221,7 @@ fn cassant_a_table_that_differs_from_its_sum_is_refused_before_any_lookup() {
 }
 
 #[test]
-fn neutre_looking_up_twice_gives_the_same_answer_and_reads_no_more_than_the_search_needs() {
+fn neutral_looking_up_twice_gives_the_same_answer_and_reads_no_more_than_the_search_needs() {
     let recs: Vec<[u8; 20]> = (0..1000u32).map(|i| hash160(&i.to_be_bytes())).collect();
     let dir = write_tables("tables-many", &recs, &[], &[]);
     let mut t = IndexTables::open(&dir).expect("open");
@@ -244,7 +244,7 @@ fn inverse_a_p2mr_or_a_p2tr_output_asks_no_table() {
 }
 
 #[test]
-fn derive_a_provenance_written_by_a_source_reads_back_through_the_kit_s_facts_parser() {
+fn derived_a_provenance_written_by_a_source_reads_back_through_the_kit_s_facts_parser() {
     let p = Provenance {
         mode: "light",
         server_kind: "electrum",
@@ -267,7 +267,7 @@ fn derive_a_provenance_written_by_a_source_reads_back_through_the_kit_s_facts_pa
 }
 
 #[test]
-fn derive_the_gap_limit_of_a_source_stops_where_the_scan_s_stops() {
+fn derived_the_gap_limit_of_a_source_stops_where_the_scan_s_stops() {
     // Index 3 used: with a gap limit of 5, scripts 0 to 8 are derived (3 + 1 + 5), by the source's
     // derivation and by the scan's own, on the same facts.
     let d = parse_descriptor(
@@ -340,7 +340,7 @@ fn cookie_file(name: &str, text: &str) -> PathBuf {
 }
 
 #[test]
-fn passant_the_rpc_client_sends_the_cookie_as_basic_authentication_and_reads_the_result() {
+fn passing_the_rpc_client_sends_the_cookie_as_basic_authentication_and_reads_the_result() {
     use bitcoin::base64::Engine as _;
     let cookie = "__cookie__:0f1e2d3c4b5a69788796a5b4c3d2e1f0";
     let (url, head) = fake_rpc(200, r#"{"result":{"chain":"regtest"},"error":null,"id":1}"#.to_string());
@@ -355,7 +355,7 @@ fn passant_the_rpc_client_sends_the_cookie_as_basic_authentication_and_reads_the
 }
 
 #[test]
-fn cassant_a_refused_cookie_a_malformed_cookie_file_and_a_node_error_never_show_the_cookie() {
+fn breaking_a_refused_cookie_a_malformed_cookie_file_and_a_node_error_never_show_the_cookie() {
     let secret = "__cookie__:5ec2e75ec2e75ec2e75ec2e75ec2e75e";
     let (url, _) = fake_rpc(401, String::new());
     let mut rpc = bmk_sources::rpc::Rpc::new(&url, &cookie_file("cookie-bad", secret), Reach::LocalOnly).expect("rpc");

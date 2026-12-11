@@ -53,7 +53,7 @@ fn xref_consistent(pdf: &[u8]) -> bool {
 }
 
 #[test]
-fn passant_a_report_becomes_a_pdf_with_its_digest_and_its_outputs() {
+fn passing_a_report_becomes_a_pdf_with_its_digest_and_its_outputs() {
     let r = report(3);
     let pdf = report_pdf(&r).expect("pdf");
     let text = String::from_utf8(pdf.clone()).expect("ASCII only");
@@ -64,7 +64,7 @@ fn passant_a_report_becomes_a_pdf_with_its_digest_and_its_outputs() {
 }
 
 #[test]
-fn cassant_a_report_changed_after_the_scan_is_refused() {
+fn breaking_a_report_changed_after_the_scan_is_refused() {
     let mut r = report(1);
     r["outputs"][0]["level"] = json!("NOT_EXPOSED");
     assert!(report_pdf(&r).expect_err("refused").0.contains("digest"));
@@ -75,7 +75,7 @@ fn cassant_a_report_changed_after_the_scan_is_refused() {
 }
 
 #[test]
-fn neutre_the_same_report_gives_the_same_bytes_whatever_its_json_layout() {
+fn neutral_the_same_report_gives_the_same_bytes_whatever_its_json_layout() {
     let r = report(2);
     let compact: Value = serde_json::from_str(&serde_json::to_string(&r).expect("json")).expect("parse");
     let pretty: Value = serde_json::from_str(&serde_json::to_string_pretty(&r).expect("json")).expect("parse");
@@ -90,7 +90,7 @@ fn inverse_a_different_report_gives_a_different_pdf() {
 }
 
 #[test]
-fn derive_many_outputs_span_pages_and_special_characters_are_escaped() {
+fn derived_many_outputs_span_pages_and_special_characters_are_escaped() {
     let r = report(60);
     let pdf = report_pdf(&r).expect("pdf");
     let text = String::from_utf8(pdf.clone()).expect("ASCII only");

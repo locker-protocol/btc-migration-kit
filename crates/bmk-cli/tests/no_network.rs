@@ -171,7 +171,7 @@ fn sources_of(krate: &str) -> Vec<(PathBuf, String)> {
 }
 
 #[test]
-fn passant_cargo_lock_holds_no_networking_crate() {
+fn passing_cargo_lock_holds_no_networking_crate() {
     let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).expect("Cargo.lock");
     let names = lock_packages(&lock);
     assert!(names.iter().any(|n| n == "bmk-core"), "the lock file was not parsed");
@@ -181,7 +181,7 @@ fn passant_cargo_lock_holds_no_networking_crate() {
 }
 
 #[test]
-fn cassant_a_networking_crate_in_a_lock_file_is_caught() {
+fn breaking_a_networking_crate_in_a_lock_file_is_caught() {
     for name in [
         "reqwest",
         "tokio",
@@ -218,7 +218,7 @@ fn cassant_a_networking_crate_in_a_lock_file_is_caught() {
 }
 
 #[test]
-fn cassant_every_banned_api_in_a_source_is_caught() {
+fn breaking_every_banned_api_in_a_source_is_caught() {
     let cases: [(&str, &str); 12] = [
         ("use std::net::TcpStream;", "std::net"),
         ("let s = TcpStream::connect(addr)?;", "TcpStream"),
@@ -250,7 +250,7 @@ fn cassant_every_banned_api_in_a_source_is_caught() {
 }
 
 #[test]
-fn neutre_spacing_and_extra_fields_do_not_change_the_parse() {
+fn neutral_spacing_and_extra_fields_do_not_change_the_parse() {
     let a = "[[package]]\nname = \"tokio\"\nversion = \"1\"\n";
     let b = "  [[package]]\n  name=\"tokio\"\n  source = \"registry+https://github.com/rust-lang/crates.io-index\"\n  version = \"1\"\n";
     assert_eq!(lock_packages(a), lock_packages(b));
@@ -290,7 +290,7 @@ fn inverse_names_and_sources_that_only_resemble_networking_are_not_flagged() {
 }
 
 #[test]
-fn derive_package_count_agrees_and_sources_use_no_banned_api() {
+fn derived_package_count_agrees_and_sources_use_no_banned_api() {
     let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).expect("Cargo.lock");
     let headers = lock.lines().filter(|l| l.trim() == "[[package]]").count();
     assert_eq!(lock_packages(&lock).len(), headers);
@@ -323,7 +323,7 @@ fn inverse_the_sources_crate_opens_sockets_and_the_scanner_never_links_it() {
 }
 
 #[test]
-fn derive_cargo_deny_bans_every_exact_name_of_this_test() {
+fn derived_cargo_deny_bans_every_exact_name_of_this_test() {
     // deny.toml repeats DENY_EXACT so that `cargo deny check` refuses the same crates; the two lists
     // must not drift apart.
     let deny = std::fs::read_to_string(workspace_root().join("deny.toml")).expect("deny.toml");

@@ -16,12 +16,12 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 400, ..ProptestConfig::default() })]
 
     #[test]
-    fn passant_twelve_or_more_words_are_found_as_a_phrase_whatever_separates_them(words in phrase_words(), sep in prop_oneof![Just(" "), Just(", "), Just("\n"), Just("  ")]) {
+    fn passing_twelve_or_more_words_are_found_as_a_phrase_whatever_separates_them(words in phrase_words(), sep in prop_oneof![Just(" "), Just(", "), Just("\n"), Just("  ")]) {
         prop_assert!(contains_recovery_phrase(&words.join(sep)));
     }
 
     #[test]
-    fn cassant_no_refusal_repeats_a_word_of_the_phrase_it_refused(words in phrase_words()) {
+    fn breaking_no_refusal_repeats_a_word_of_the_phrase_it_refused(words in phrase_words()) {
         let text = words.join(" ");
         let errors = [
             parse_descriptor(&text, Network::Bitcoin, "descriptor 1").err().map(|e| e.to_string()),
@@ -42,7 +42,7 @@ proptest! {
     }
 
     #[test]
-    fn neutre_parsers_never_panic_on_arbitrary_text(text in ".{0,300}") {
+    fn neutral_parsers_never_panic_on_arbitrary_text(text in ".{0,300}") {
         let _ = parse_descriptor(&text, Network::Regtest, "d");
         let _ = parse_descriptor_file(&text, Network::Regtest, "f");
         let _ = parse_xpub(&text, Network::Regtest, "x");
@@ -61,7 +61,7 @@ proptest! {
     }
 
     #[test]
-    fn derive_a_text_found_secret_by_the_shared_detector_is_refused_by_every_parser(words in phrase_words()) {
+    fn derived_a_text_found_secret_by_the_shared_detector_is_refused_by_every_parser(words in phrase_words()) {
         let text = words.join(" ");
         prop_assert!(find_secret(&text).is_some());
         prop_assert!(parse_descriptor(&text, Network::Regtest, "d").is_err());
