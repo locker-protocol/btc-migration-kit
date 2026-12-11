@@ -10,8 +10,11 @@
 //
 // Pinned: rustc 1.92.0 with the wasm32-unknown-unknown target; the wasm-bindgen CLI 0.2.130 and
 // wasm-opt version 117 from wasm-pack's cache (the crate pins wasm-bindgen =0.2.130: the crate and
-// the CLI must agree); an LLVM clang with the WebAssembly target for libsecp256k1's C code (Homebrew's;
-// Apple's has none); Cargo.lock with --locked. libsecp256k1 is built with its small tables (the
+// the CLI must agree); for libsecp256k1's C code, the clang of the official LLVM 23.1.2 release for
+// macOS on Apple silicon, fetched and checked by wasm/fetch-llvm.sh (Apple's clang has no WebAssembly
+// target; clang writes its own version line into the module's producers section, and Homebrew's moves
+// with every upgrade: the CI's was 23.1.7 while this machine's was 23.1.2, and the rebuild differed);
+// Cargo.lock with --locked. libsecp256k1 is built with its small tables (the
 // crate's `small-tables` feature). Every source root, the registry and the C compiler's paths are
 // remapped, and a module that still names a path of this machine is refused, never written.
 //
@@ -38,7 +41,14 @@ const RUSTC = { release: '1.92.0', line: 'rustc 1.92.0 (ded5c06cf 2025-12-08)' }
 const WASM_BINDGEN_VERSION = '0.2.130';
 const WASM_OPT_VERSION = 'wasm-opt version 117';
 const WASM_PACK_CACHE = process.env.WASM_PACK_CACHE ?? join(homedir(), 'Library', 'Caches', '.wasm-pack');
-const LLVM_BIN = process.env.LLVM_BIN ?? '/opt/homebrew/opt/llvm/bin';
+/** The C compiler: the official LLVM release, by its archive's hash (wasm/fetch-llvm.sh) and by clang's version line. */
+export const LLVM = Object.freeze({
+    release: '23.1.2',
+    archive: 'LLVM-23.1.2-macOS-ARM64',
+    sha256: 'd7c26fc6177e42842e2d1ffaad31aec057c56a924392b1a23d830abe2c5d53b1',
+    clangLine: 'clang version 23.1.2 (https://github.com/llvm/llvm-project 85ac560262434c9ccfc0c183ec22d4138ed647fb)',
+});
+const LLVM_BIN = process.env.LLVM_BIN ?? join(homedir(), 'Library', 'Caches', 'bmk-llvm', LLVM.archive, 'bin');
 /** What a copy of the sources needs to build the crate (the rest of the repository is not read). */
 const SOURCES = ['Cargo.toml', 'Cargo.lock', 'rustfmt.toml', 'crates', 'vectors', 'examples'];
 
@@ -47,7 +57,7 @@ const run = (command, args, options = {}) => spawnSync(command, args, { encoding
 const firstLine = (text) => String(text ?? '').trim().split('\n')[0];
 
 /** The tools, each checked against its pin; refuses by name (exit 1) before anything is built. */
-export function preflight() {
+export function preflight(llvmBin = LLVM_BIN) {
     const refusals = [];
     // The active toolchain must be exactly 1.92.0 (rustup's stable here): the target is installed on it.
     const rustc = run('rustc', ['--version']);
@@ -60,9 +70,10 @@ export function preflight() {
     const optDirs = existsSync(WASM_PACK_CACHE) ? readdirSync(WASM_PACK_CACHE).filter((d) => d.startsWith('wasm-opt-')) : [];
     const wasmOpt = optDirs.map((d) => join(WASM_PACK_CACHE, d, 'bin', 'wasm-opt')).find((p) => existsSync(p) && run(p, ['--version']).stdout.startsWith(WASM_OPT_VERSION));
     if (!wasmOpt) refusals.push(`${WASM_OPT_VERSION} is not in wasm-pack's cache (${WASM_PACK_CACHE})`);
-    const clang = join(LLVM_BIN, 'clang');
+    const clang = join(llvmBin, 'clang');
     const clangLine = existsSync(clang) ? firstLine(run(clang, ['--version']).stdout) : '';
-    if (!clangLine || !run(clang, ['--print-targets']).stdout.includes('wasm32')) refusals.push(`an LLVM clang with the WebAssembly target is needed (${clang})`);
+    if (!clangLine || !run(clang, ['--print-targets']).stdout.includes('wasm32')) refusals.push(`the clang of LLVM ${LLVM.release} with the WebAssembly target is needed (${clang}): wasm/fetch-llvm.sh fetches it`);
+    else if (clangLine !== LLVM.clangLine) refusals.push(`the clang of the official LLVM ${LLVM.release} release is needed (${LLVM.clangLine}), found: ${clangLine} (${clang}): wasm/fetch-llvm.sh fetches it`);
     if (refusals.length > 0) return { refusals };
     return { refusals, tools: { rustc: RUSTC.line, wasmBindgen: bindgenVersion, wasmOpt: firstLine(run(wasmOpt, ['--version']).stdout), clang: clangLine }, bindgen, wasmOpt, clang };
 }
@@ -106,7 +117,7 @@ export function buildModule(tools, sourceRoot, outDir, targetDir) {
         RUSTFLAGS: remaps.join(' '),
         CFLAGS_wasm32_unknown_unknown: [...registries.map((r) => `-ffile-prefix-map=${r}=/registry`), `-ffile-prefix-map=${sourceRoot}=/kit`].join(' '),
         CC_wasm32_unknown_unknown: tools.clang,
-        AR_wasm32_unknown_unknown: join(LLVM_BIN, 'llvm-ar'),
+        AR_wasm32_unknown_unknown: join(dirname(tools.clang), 'llvm-ar'),
     };
     const cargo = run('cargo', [
         'build', '--locked', '-p', CRATE, '--features', 'small-tables', '--profile', 'wasm-release',
@@ -144,6 +155,13 @@ export function manifestFor(outDir, tools, lockBytes) {
             return { file, bytes: bytes.length, sha256: sha256(bytes) };
         }),
     };
+}
+
+/** The tools a manifest records that differ from the ones found here, each named with both values (empty: the same tools). */
+export function toolsDiffer(reference, tools) {
+    return Object.keys({ ...reference.tools, ...tools })
+        .filter((name) => reference.tools?.[name] !== tools[name])
+        .map((name) => `${name} (the manifest: ${reference.tools?.[name] ?? 'none'}; here: ${tools[name] ?? 'none'})`);
 }
 
 /** The artifacts that differ between two manifests (empty: the same module). */
@@ -202,6 +220,12 @@ function main(argv) {
         return 1;
     }
     const reference = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+    // Other tools give other bytes: say which tool, before an hour of building ends in "differs".
+    const otherTools = toolsDiffer(reference, tools.tools);
+    if (otherTools.length > 0) {
+        for (const t of otherTools) console.error(`refused: wasm/pkg was built with other tools: ${t}`);
+        return 1;
+    }
     const { root, kit } = copySources();
     try {
         const out = join(root, 'pkg');

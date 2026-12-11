@@ -9,14 +9,14 @@
     "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
     "wasmBindgen": "wasm-bindgen 0.2.130",
     "wasmOpt": "wasm-opt version 117 (version_117)",
-    "clang": "Homebrew clang version 23.1.2"
+    "clang": "clang version 23.1.2 (https://github.com/llvm/llvm-project 85ac560262434c9ccfc0c183ec22d4138ed647fb)"
   },
   "cargo_lock_sha256": "cbe5ef52d3d76a2e111c124e6ffbfd9bde38ee19642b4e5ce01bf66379a434e5",
   "artifacts": [
     {
       "file": "bmk_wasm_bg.wasm",
-      "bytes": 710315,
-      "sha256": "484a2d50112ffa7cb1599efa4dac9ab5cf9ae5b169751838db26e09c31d34832"
+      "bytes": 710386,
+      "sha256": "4eacbec0402195fef2c5295d9e2cfcc9995b9bad9de0c0f8a3161ff09129cc01"
     },
     {
       "file": "bmk_wasm.js",

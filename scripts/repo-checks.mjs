@@ -67,6 +67,24 @@ export function unpinnedActions(text) {
     return [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]).filter((ref) => !/@[0-9a-f]{40}$/.test(ref));
 }
 
+/**
+ * The downloads a workflow runs without checking a SHA-256: a curl piped into another program, or a file a
+ * curl writes that no later `shasum -a 256 -c` names. Each is given by its URL.
+ */
+export function uncheckedDownloads(text) {
+    const lines = text.split('\n');
+    const out = [];
+    lines.forEach((line, i) => {
+        if (!/\bcurl\b/.test(line)) return;
+        const url = /https?:\/\/\S+/.exec(line)?.[0] ?? line.trim();
+        const file = /\s-o\s+("?)([^\s"]+)\1/.exec(line)?.[2];
+        const piped = /\|\s*(tar|sh|bash|zsh|python3?|node)\b/.test(line);
+        const checked = !piped && file !== undefined && lines.slice(i + 1).some((l) => /shasum -a 256 -c/.test(l) && l.includes(file));
+        if (!checked) out.push(url);
+    });
+    return out;
+}
+
 /** The steps scripts/ci.sh declares. */
 export function ciSteps(root = ROOT) {
     const m = /^STEPS=\(([^)]*)\)$/m.exec(readFileSync(join(root, 'scripts', 'ci.sh'), 'utf8'));
@@ -94,6 +112,7 @@ export function findings(root = ROOT) {
         if (PEOPLE_DOCS(file) && CLAIMS.test(text)) out.push(`texts: ${file} claims a protection the levels do not give`);
         if (PLACEHOLDER.test(text) && file !== 'scripts/repo-checks.mjs' && file !== 'scripts/repo-checks.test.mjs') out.push(`open: ${file} holds a field to fill before the repository is opened`);
         if (file.startsWith('.github/workflows/')) for (const ref of unpinnedActions(text)) out.push(`ci: ${file} uses ${ref}, which is not pinned to a commit`);
+        if (file.startsWith('.github/workflows/')) for (const url of uncheckedDownloads(text)) out.push(`ci: ${file} downloads ${url} without checking its SHA-256`);
     }
     const script = ciSteps(root);
     const workflow = workflowSteps(readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));

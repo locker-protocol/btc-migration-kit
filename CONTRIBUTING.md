@@ -31,7 +31,10 @@ scripts/ci.sh fmt clippy test # or only some
 ```
 
 The `vectors` step needs a checkout of the reference implementation of BIP 362
-(`KIT_REFERENCE_DIR`), and the `wasm` step the pinned tools that `wasm/build.mjs` names.
+(`KIT_REFERENCE_DIR`), and the `wasm` step the pinned tools that `wasm/build.mjs` names. The C
+compiler is the clang of the official LLVM release, not a system or Homebrew one: clang writes its
+version into the module, so another one gives other bytes. `wasm/fetch-llvm.sh` fetches it (macOS on
+Apple silicon) and checks its SHA-256.
 
 ## Style
 

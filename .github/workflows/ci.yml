@@ -67,7 +67,8 @@ jobs:
 
   wasm:
     # The module's bytes depend on the C compiler of libsecp256k1: wasm/build.mjs pins the tools of
-    # wasm/pkg/manifest.json and the check fails loudly if a rebuild differs.
+    # wasm/pkg/manifest.json, clang included (the official LLVM release that wasm/fetch-llvm.sh fetches
+    # and checks by its SHA-256, never Homebrew's, which moves), and the check fails loudly if a rebuild differs.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -77,17 +78,19 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - name: The pinned tools of wasm/build.mjs
         run: |
-          brew install llvm
+          LLVM_BIN=$(wasm/fetch-llvm.sh "$RUNNER_TEMP/llvm")
+          echo "LLVM_BIN=$LLVM_BIN" >> "$GITHUB_ENV"
           CACHE="$RUNNER_TEMP/wasm-pack-cache"
           cargo install wasm-bindgen-cli --version 0.2.130 --locked --root "$RUNNER_TEMP/bindgen"
           mkdir -p "$CACHE/wasm-bindgen-cargo-install-0.2.130"
           cp "$RUNNER_TEMP/bindgen/bin/wasm-bindgen" "$CACHE/wasm-bindgen-cargo-install-0.2.130/"
-          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_117/binaryen-version_117-arm64-macos.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          curl -sSfL -o "$RUNNER_TEMP/binaryen.tar.gz" https://github.com/WebAssembly/binaryen/releases/download/version_117/binaryen-version_117-arm64-macos.tar.gz
+          echo "f2d962ff294b38ea3cfbbae8f6c728089d9375a57bac9a1880eb86779d6d3a84  $RUNNER_TEMP/binaryen.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
           mkdir -p "$CACHE/wasm-opt-version_117/bin"
           cp "$RUNNER_TEMP/binaryen-version_117/bin/wasm-opt" "$CACHE/wasm-opt-version_117/bin/"
           cp -R "$RUNNER_TEMP/binaryen-version_117/lib" "$CACHE/wasm-opt-version_117/"
           echo "WASM_PACK_CACHE=$CACHE" >> "$GITHUB_ENV"
-          echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22

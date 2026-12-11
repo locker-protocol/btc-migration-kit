@@ -7,18 +7,23 @@
 //            the same two files, byte for byte;
 //   CASSANT  the module refuses a secret by name without repeating it; the build's leak finder names a
 //            path of this machine planted in an artifact, and its comparison names an artifact changed;
+//            a clang other than the pinned release is refused by name before anything is built, a
+//            manifest made with other tools is named tool by tool, and wasm/fetch-llvm.sh refuses an
+//            archive whose SHA-256 is not the release's and unpacks nothing;
 //   NEUTRE   the same inputs give the same bytes; pkg/ holds exactly the artifacts its manifest hashes;
-//   INVERSE  each address classified alone through the module gets the level the scan gives it;
-//   DÉRIVÉ   no artifact names a path of this machine, and the manifest records the pinned tools.
+//   INVERSE  each address classified alone through the module gets the level the scan gives it; the
+//            pinned clang's version line passes the same preflight that refuses another;
+//   DÉRIVÉ   no artifact names a path of this machine, and the manifest records the pinned tools, the
+//            clang of wasm/fetch-llvm.sh's release among them.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ARTIFACTS, KIT_DIR, MANIFEST, PKG_DIR, STEM, compare, findLeaks, machinePaths } from './build.mjs';
+import { ARTIFACTS, KIT_DIR, LLVM, MANIFEST, PKG_DIR, STEM, compare, findLeaks, machinePaths, preflight, toolsDiffer } from './build.mjs';
 
 const FACTS = join(KIT_DIR, 'examples', 'regtest-facts.json');
 const ADDRESSES = join(KIT_DIR, 'examples', 'regtest-addresses.txt');
@@ -33,6 +38,15 @@ function bmk() {
     assert.equal(built.status, 0, built.stderr);
     return join(KIT_DIR, 'target', 'debug', 'bmk');
 }
+
+/** A folder holding a `clang` that prints `line` as its version and offers the WebAssembly target. */
+function fakeClang(line) {
+    const dir = mkdtempSync(join(tmpdir(), 'bmk-fake-clang-'));
+    writeFileSync(join(dir, 'clang'), `#!/bin/sh\ncase "$1" in --version) echo '${line}';; --print-targets) echo '    wasm32 - WebAssembly 32-bit';; esac\n`);
+    chmodSync(join(dir, 'clang'), 0o755);
+    return dir;
+}
+const clangRefusals = (dir) => (preflight(dir).refusals ?? []).filter((r) => r.includes('clang'));
 
 const refusal = (f) => {
     try {
@@ -57,7 +71,7 @@ test('PASSANT: the module reports the regtest example exactly as `bmk scan` does
     }
 });
 
-test('CASSANT: a secret is refused by name, a planted path is found, a changed artifact is named', () => {
+test('CASSANT: a secret is refused by name, a planted path is found, a changed artifact is named, another clang and a wrong LLVM archive are refused', () => {
     const wif = 'cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA';
     const e = refusal(() => glue.scan_address_list(readFileSync(FACTS, 'utf8'), `${wif}\n`, 'regtest'));
     assert.ok(e instanceof Error && e.message.startsWith('input refused:'), String(e));
@@ -74,6 +88,28 @@ test('CASSANT: a secret is refused by name, a planted path is found, a changed a
     const changed = structuredClone(reference);
     changed.artifacts[0].sha256 = '0'.repeat(64);
     assert.deepEqual(compare(reference, changed), [reference.artifacts[0].file]);
+    // Another clang (the one Homebrew gave the CI): refused by name, the pinned line and the one found.
+    const brew = fakeClang('Homebrew clang version 23.1.7');
+    try {
+        const [r, ...rest] = clangRefusals(brew);
+        assert.deepEqual(rest, []);
+        assert.ok(r.includes(LLVM.clangLine) && r.includes('Homebrew clang version 23.1.7') && r.includes('wasm/fetch-llvm.sh'), r);
+    } finally {
+        rmSync(brew, { recursive: true, force: true });
+    }
+    const otherTools = toolsDiffer({ tools: { ...reference.tools, clang: 'Homebrew clang version 23.1.7' } }, reference.tools);
+    assert.deepEqual(otherTools, [`clang (the manifest: Homebrew clang version 23.1.7; here: ${reference.tools.clang})`]);
+    // An archive that is not the release: refused by its hash, nothing unpacked.
+    const dest = mkdtempSync(join(tmpdir(), 'bmk-llvm-'));
+    try {
+        writeFileSync(join(dest, `${LLVM.archive}.tar.xz`), 'not the release');
+        const fetched = spawnSync('bash', [join(KIT_DIR, 'wasm', 'fetch-llvm.sh'), dest], { encoding: 'utf8' });
+        assert.equal(fetched.status, 1, fetched.stderr);
+        assert.match(fetched.stderr, new RegExp(`refused: .* has SHA-256 ${sha256(Buffer.from('not the release'))}, LLVM ${LLVM.release.replace(/\./g, '\\.')} has ${LLVM.sha256}; nothing unpacked`));
+        assert.equal(existsSync(join(dest, LLVM.archive)), false);
+    } finally {
+        rmSync(dest, { recursive: true, force: true });
+    }
 });
 
 test('NEUTRE: the same inputs give the same bytes; pkg/ holds what its manifest hashes', () => {
@@ -90,7 +126,7 @@ test('NEUTRE: the same inputs give the same bytes; pkg/ holds what its manifest 
     assert.deepEqual(compare(manifest, manifest), []);
 });
 
-test('INVERSE: each address classified alone gets the level the scan gives it', () => {
+test('INVERSE: each address classified alone gets the level the scan gives it; the pinned clang passes the preflight', () => {
     const facts = readFileSync(FACTS, 'utf8');
     const report = JSON.parse(glue.scan_address_list(facts, readFileSync(ADDRESSES, 'utf8'), 'regtest'));
     const entries = JSON.parse(glue.parse_addresses(readFileSync(ADDRESSES, 'utf8'), 'regtest'));
@@ -100,9 +136,16 @@ test('INVERSE: each address classified alone gets the level the scan gives it', 
         const scanned = report.outputs.find((o) => o.address === entry.address);
         assert.equal(alone.level, scanned.level, entry.address);
     }
+    const pinned = fakeClang(LLVM.clangLine);
+    try {
+        assert.deepEqual(clangRefusals(pinned), []);
+    } finally {
+        rmSync(pinned, { recursive: true, force: true });
+    }
+    assert.deepEqual(toolsDiffer({ tools: { a: '1', b: '2' } }, { b: '2', a: '1' }), []);
 });
 
-test('DÉRIVÉ: no artifact names a path of this machine; the manifest records the pinned tools', () => {
+test('DÉRIVÉ: no artifact names a path of this machine; the manifest records the pinned tools, fetch-llvm.sh\'s clang among them', () => {
     const leaks = findLeaks(PKG_DIR, machinePaths(KIT_DIR, join(KIT_DIR, 'target', 'wasm-build')));
     assert.deepEqual(leaks, []);
     for (const file of ARTIFACTS) assert.ok(!readFileSync(join(PKG_DIR, file)).toString('latin1').includes('/Users/'), file);
@@ -110,6 +153,11 @@ test('DÉRIVÉ: no artifact names a path of this machine; the manifest records t
     assert.equal(manifest.tools.rustc, 'rustc 1.92.0 (ded5c06cf 2025-12-08)');
     assert.equal(manifest.tools.wasmBindgen, 'wasm-bindgen 0.2.130');
     assert.ok(manifest.tools.wasmOpt.startsWith('wasm-opt version 117'));
+    assert.equal(manifest.tools.clang, LLVM.clangLine);
+    const fetchScript = readFileSync(join(KIT_DIR, 'wasm', 'fetch-llvm.sh'), 'utf8');
+    assert.match(fetchScript, new RegExp(`^VERSION=${LLVM.release.replace(/\./g, '\\.')}$`, 'm'));
+    assert.match(fetchScript, new RegExp(`^SHA256=${LLVM.sha256}$`, 'm'));
+    assert.equal(`LLVM-${LLVM.release}-macOS-ARM64`, LLVM.archive);
     assert.equal(manifest.cargo_lock_sha256, sha256(readFileSync(join(KIT_DIR, 'Cargo.lock'))));
     assert.ok(existsSync(join(PKG_DIR, `${STEM}.d.ts`)));
     assert.equal(JSON.parse(glue.kit_info()).small_tables, true);

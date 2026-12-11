@@ -255,8 +255,8 @@ workspace.
   WebAssembly module for a browser page: an address list scanned against a facts document, the
   report byte for byte the one `bmk scan` writes. `node wasm/build.mjs` checks the pinned tools
   (rustc 1.92.0 with `wasm32-unknown-unknown`, the wasm-bindgen CLI 0.2.130 and wasm-opt 117 of
-  wasm-pack's cache, an LLVM clang with the WebAssembly target for libsecp256k1, built with its
-  small tables), builds with every source root remapped, refuses a module that names a path of the
+  wasm-pack's cache, and for libsecp256k1, built with its small tables, the clang of the official
+  LLVM 23.1.2 release, which `wasm/fetch-llvm.sh` fetches and checks by its SHA-256), builds with every source root remapped, refuses a module that names a path of the
   machine, and writes `wasm/pkg/` with `manifest.json` (each artifact's size and SHA-256);
   `node wasm/build.mjs --check` rebuilds from a copy of the sources in a temporary folder and
   compares byte for byte; `node --test wasm/module.test.mjs` holds the module to `bmk scan`. The
