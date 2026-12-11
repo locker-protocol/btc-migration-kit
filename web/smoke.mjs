@@ -167,6 +167,11 @@ check('NEUTRE: the check on this computer sends no request', after.length === 0,
 await shoot('en-step3');
 await shoot('en-step3-phone', 390);
 await viewport(1280);
+// A key already visible: the results lead to the migration section.
+await click('.group.lv-visible .how-link');
+const moved = await waitFor(`(() => { const r = document.getElementById('move').getBoundingClientRect(); return r.top >= 0 && r.top < window.innerHeight / 2; })()`);
+check('PASSANT: from a key already visible, the results lead to how to move the coins', moved);
+await evaluate(`document.querySelector('.wizard').scrollIntoView({ block: 'start', behavior: 'instant' })`);
 // Addresses left to the chain: checking them on a server is the main action, the list kept, and
 // starting again stays visible beside it.
 const offlineFoot = await evaluate(`[document.getElementById('on-server')?.classList.contains('btn-primary') === true, document.getElementById('restart')?.classList.contains('btn-secondary') === true]`);

@@ -55,6 +55,11 @@ results).
   left out of the facts and shown from the address alone, and so is one whose statistics do not
   add up; if no address can be read, or the tip, a block or a transaction cannot, nothing is
   concluded.
+* **Then the move.** Under the check, the page says how to move coins whose key is visible, in the
+  person's own wallet, the page touching no coin and no key: a new SegWit address (`bc1q...`), never
+  used, and not a Taproot one, whose key shows once it is paid; everything at once; the new address
+  checked. The results of a key already visible lead there. Planning the move and preparing the
+  transactions for an offline signer is the kit's next milestone.
 * **Which servers.** `node web/servers.mjs --check` reads every candidate server as the page would
   (the page's CORS permission on every answer, every route, the example addresses) and passes those
   within one block of the common tip that give the examples the counts the others give; it fails

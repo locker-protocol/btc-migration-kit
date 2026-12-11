@@ -259,7 +259,9 @@ function stepThree() {
         h('div', {}, h('h3', {}, WORDS[g.key].short, h('span', {}, String(own.length))),
           // "Move these coins" or "spend all of it" said over addresses a server read as empty would
           // contradict their cards: the cards then say what to do.
-          offline || !['visible', 'spend'].includes(g.key) || own.some((r) => r.outputs !== 0) ? h('p', {}, WORDS[g.key].todo) : null)),
+          offline || !['visible', 'spend'].includes(g.key) || own.some((r) => r.outputs !== 0)
+            ? h('p', {}, WORDS[g.key].todo, g.key === 'visible' ? [' ', h('a', { class: 'how-link', href: '#move' }, t.how_to_move, icon('arrow-right', 14, true))] : null)
+            : null)),
       h('ul', { class: 'cards' }, own.map((r) => {
         const lines = [];
         // What applies to this address: the coins on it, or that it was never used, or that it is

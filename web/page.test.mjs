@@ -121,6 +121,8 @@ test('PASSANT: the offline and server checks classify as the kit does, and every
     assert.ok(!/\{\{/.test(html), lang);
     assert.ok(html.includes(`<title>${escaped(dict.meta.title)}</title>`), `${lang}: its own title`);
     assert.ok(html.includes(escaped(dict.hero.title_1)), `${lang}: its own heading`);
+    // The migration itself, in its own words: a new SegWit address, never a Taproot one.
+    assert.ok(html.includes('id="move"') && html.includes(escaped(dict.move.s1_text)) && dict.move.s1_text.includes('bc1q') && dict.move.s1_text.includes('bc1p'), `${lang}: the migration section`);
   }
 });
 

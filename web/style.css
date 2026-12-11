@@ -272,6 +272,13 @@ h1, h2, h3 { text-wrap: balance; }
 .kind p { margin: 0; color: var(--muted); font-size: 15px; }
 .how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .how article { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 26px; }
+.how.move { list-style: none; margin: 0; padding: 0; }
+.how.move li { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 26px; }
+.move-note { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 0; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--chain-line); background: var(--chain-bg); color: #fde68a; font-size: 14.5px; }
+.move-note .ic { margin-top: 3px; flex: none; }
+.how-link { display: inline-flex; align-items: center; gap: 5px; color: var(--orange-soft); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.how-link:hover { text-decoration: underline; }
+#move { scroll-margin-top: 16px; }
 .how-n { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: var(--orange-ink); background: var(--orange); }
 .how h3 { font-size: 19px; margin: 18px 0 8px; letter-spacing: -0.02em; font-weight: 800; }
 .how p { font-size: 15px; color: var(--muted); margin: 0; }
