@@ -76,36 +76,53 @@ fn totals(report: &Value, level: &str) -> (u64, u64) {
 
 /// Verifies the migration of `plan` from the reports `before` and `after`.
 pub fn verify(plan: &Plan, before: &Value, after: &Value, min_confirmations: u64) -> After {
+    verify_value(&plan.to_value(), before, after, min_confirmations)
+}
+
+/// Verifies the migration of a plan given as the JSON [`Plan::to_value`] writes (`migration-plan/1`).
+pub fn verify_value(plan: &Value, before: &Value, after: &Value, min_confirmations: u64) -> After {
     let mut checks = Vec::new();
     let mut add = |name: &'static str, ok: bool, detail: String| checks.push(AfterCheck { name, ok, detail });
     let (tip_before, tip_after) = (tip(before), tip(after));
     add("the second report was read at a later tip", tip_after > tip_before, format!("{tip_before} then {tip_after}"));
     let outs_before = outputs(before);
     let outs_after = outputs(after);
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
 
-    for t in &plan.transactions {
-        let txid = t.unsigned_tx.compute_txid();
-        for i in &t.inputs {
-            let op = i.candidate.outpoint.to_string();
+    let mut migrated = BTreeSet::new();
+    for t in list(&plan["transactions"]) {
+        let txid = match t["txid"].as_str() {
+            Some(id) => id.to_string(),
+            None => t["unsigned_tx"]
+                .as_str()
+                .and_then(|h| bitcoin::consensus::encode::deserialize_hex::<bitcoin::Transaction>(h).ok())
+                .map(|tx| tx.compute_txid().to_string())
+                .unwrap_or_default(),
+        };
+        for i in list(&t["inputs"]) {
+            let op = i["outpoint"].as_str().unwrap_or_default().to_string();
             add("a spent output is gone", !outs_after.contains_key(&op), op);
         }
-        for (vout, o) in t.outputs.iter().enumerate() {
+        for (vout, o) in list(&t["outputs"]).iter().enumerate() {
             let op = format!("{txid}:{vout}");
             let got = outs_after.get(&op);
-            let script_ok =
-                got.and_then(|g| g["script_pubkey"].as_str()) == Some(o.script_pubkey.to_hex_string().as_str());
-            let value_ok = got.and_then(|g| g["value_sats"].as_u64()) == Some(o.value.to_sat());
+            let want_value = o["value_sats"].as_u64().unwrap_or(0);
+            let script_ok = got.and_then(|g| g["script_pubkey"].as_str()) == o["script_pubkey"].as_str();
+            let value_ok = got.and_then(|g| g["value_sats"].as_u64()) == Some(want_value);
             let height = got.and_then(|g| g["height"].as_u64()).unwrap_or(0);
             let confirmations = if height == 0 || height > tip_after { 0 } else { tip_after - height + 1 };
             add(
                 "a planned output arrived, script and amount, confirmed enough",
                 script_ok && value_ok && confirmations >= min_confirmations,
-                format!("{op}: {} sats, {confirmations} confirmation(s), {min_confirmations} asked", o.value.to_sat()),
+                format!("{op}: {want_value} sats, {confirmations} confirmation(s), {min_confirmations} asked"),
             );
+            if let Some(from) = o["from_script"].as_str() {
+                migrated.insert(from.to_string());
+            }
         }
     }
-    for k in &plan.kept {
-        let op = k.outpoint.to_string();
+    for k in list(&plan["kept"]) {
+        let op = k["outpoint"].as_str().unwrap_or_default().to_string();
         let level_before = outs_before.get(&op).and_then(|o| o["level"].as_str());
         let level_after = outs_after.get(&op).and_then(|o| o["level"].as_str());
         add(
@@ -115,8 +132,6 @@ pub fn verify(plan: &Plan, before: &Value, after: &Value, min_confirmations: u64
         );
     }
 
-    let migrated: BTreeSet<String> =
-        plan.transactions.iter().flat_map(|t| t.outputs.iter().map(|o| o.from_script.to_hex_string())).collect();
     let deposits_on_migrated_scripts = outs_after
         .iter()
         .filter(|(_, o)| o["script_pubkey"].as_str().is_some_and(|s| migrated.contains(s)))

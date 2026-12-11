@@ -60,12 +60,39 @@ fn key(seed: u8, index: u32) -> String {
 const WALLET: u8 = 1;
 const DEST: u8 = 2;
 
+/// The transaction that funds the wallet's four outputs (its input is made up: the facts are synthetic).
+fn funding() -> bitcoin::Transaction {
+    use bitcoin::hashes::Hash as _;
+    let w = wpkh(WALLET);
+    let out = |i: u32, v: u64| bitcoin::TxOut {
+        value: bitcoin::Amount::from_sat(v),
+        script_pubkey: Descriptor::<DescriptorPublicKey>::from_str(&w)
+            .unwrap()
+            .at_derivation_index(i)
+            .unwrap()
+            .script_pubkey(),
+    };
+    bitcoin::Transaction {
+        version: bitcoin::transaction::Version::TWO,
+        lock_time: bitcoin::absolute::LockTime::ZERO,
+        input: vec![bitcoin::TxIn {
+            previous_output: bitcoin::OutPoint { txid: bitcoin::Txid::from_byte_array([0x55; 32]), vout: 0 },
+            ..Default::default()
+        }],
+        output: vec![out(0, 30_000), out(0, 20_000), out(1, 50_000), out(2, 800)],
+    }
+}
+
+fn txid() -> String {
+    funding().compute_txid().to_string()
+}
+
 /// The wallet: index 0 holds two outputs and its key is published (at rest); index 1 one untouched
 /// output (on spend); index 2 a small output whose key is published. The destination's index 0
 /// already has history.
 fn facts(history: &str, extra_published: &[String]) -> Value {
     let w = wpkh(WALLET);
-    let utxo = |n: u8, s: String, v: u64| json!({ "outpoint": format!("{}:{n}", "a1".repeat(32)), "script_pubkey": s, "value_sats": v, "height": 150 });
+    let utxo = |n: u8, s: String, v: u64| json!({ "outpoint": format!("{}:{n}", txid()), "script_pubkey": s, "value_sats": v, "height": 150 });
     let mut published = vec![json!({ "key": key(WALLET, 0) }), json!({ "key": key(WALLET, 2) })];
     published.extend(extra_published.iter().map(|k| json!({ "key": k })));
     json!({
@@ -126,7 +153,7 @@ fn passing_the_outputs_at_rest_move_to_the_first_fresh_destination_and_the_other
     let v = read(&p);
     let t = &v["transactions"][0];
     let moved: Vec<&str> = t["inputs"].as_array().unwrap().iter().map(|i| i["outpoint"].as_str().unwrap()).collect();
-    assert_eq!(moved, [format!("{}:0", "a1".repeat(32)), format!("{}:1", "a1".repeat(32))]);
+    assert_eq!(moved, [format!("{}:0", txid()), format!("{}:1", txid())]);
     assert_eq!(t["outputs"][0]["index"], 1, "the destination's index 0 has history");
     assert_eq!(t["outputs"][0]["script_pubkey"], script(&wpkh(DEST), 1));
     let kept: Vec<(String, String)> = v["kept"]
@@ -274,8 +301,8 @@ fn inverse_small_outputs_move_when_asked_and_clusters_split_into_transactions() 
         &labels,
         format!(
             "{}\n{}\n",
-            json!({ "type": "output", "ref": format!("{}:0", "a1".repeat(32)), "label": "salary" }),
-            json!({ "type": "output", "ref": format!("{}:3", "a1".repeat(32)), "label": "savings" })
+            json!({ "type": "output", "ref": format!("{}:0", txid()), "label": "salary" }),
+            json!({ "type": "output", "ref": format!("{}:3", txid()), "label": "savings" })
         ),
     )
     .unwrap();
@@ -301,4 +328,198 @@ fn derived_the_plan_names_its_report_and_destination_and_refuses_a_published_des
     let o = plan(&f2, &r2, &p, &[]);
     assert_eq!(code(&o), 3, "{}", stderr(&o));
     assert!(stderr(&o).contains("destination index 1 is not fresh"), "{}", stderr(&o));
+}
+
+mod flow {
+    use bitcoin::psbt::Psbt;
+
+    use super::*;
+
+    fn s(p: &std::path::Path) -> String {
+        p.to_str().unwrap().to_string()
+    }
+
+    /// A plan of the passing case, the funding transaction in a file, and the PSBT for `signer`.
+    fn planned(name: &str, signer: &str) -> (PathBuf, String, String, String, PathBuf) {
+        let (d, f, r) = scanned(name, "complete", &[]);
+        let p = s(&d.join("plan.json"));
+        assert_eq!(code(&plan(&f, &r, &p, &[])), 0);
+        let prev = d.join("prev.txt");
+        std::fs::write(&prev, format!("{}\n", bitcoin::consensus::encode::serialize_hex(&funding()))).unwrap();
+        let out = d.join("psbt");
+        let o = bmk(&["psbt", "--plan", &p, "--prev-txs", &s(&prev), "--signer", signer, "--out-dir", &s(&out)]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        (d, f, r, p, out)
+    }
+
+    fn signed(psbt_path: &std::path::Path, seed: u8) -> Psbt {
+        let mut psbt = Psbt::deserialize(&std::fs::read(psbt_path).unwrap()).unwrap();
+        let _ = psbt.sign(&xpriv(seed), &Secp256k1::new());
+        psbt
+    }
+
+    #[test]
+    fn passing_the_whole_migration_runs_from_the_plan_to_the_check_after_it() {
+        let (d, _, r, p, out) = planned("flow-passing", "bitcoin-core");
+        let answer = d.join("answer.psbt");
+        std::fs::write(&answer, signed(&out.join("tx-0.psbt"), WALLET).serialize()).unwrap();
+        let tx_hex = d.join("tx.hex");
+        let o = bmk(&[
+            "finalize",
+            "--plan",
+            &p,
+            "--psbt",
+            &s(&out.join("tx-0.psbt")),
+            "--answer",
+            &s(&answer),
+            "--out",
+            &s(&tx_hex),
+        ]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        let tx: bitcoin::Transaction =
+            bitcoin::consensus::encode::deserialize_hex(std::fs::read_to_string(&tx_hex).unwrap().trim()).unwrap();
+        assert_eq!(tx.compute_txid().to_string(), read(&p)["transactions"][0]["txid"].as_str().unwrap());
+        assert!(stderr(&o).contains("2 signature(s) kept"), "one per input: {}", stderr(&o));
+
+        // The chain after the migration: the planned output confirmed at 305, the kept ones still there.
+        let mut after_facts = facts("complete", &[]);
+        let dest_script = script(&wpkh(DEST), 1);
+        after_facts["tip"] = json!({ "height": 310, "hash": format!("{}{}", "00".repeat(30), "0136") });
+        let kept: Vec<Value> = after_facts["utxos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|u| {
+                u["outpoint"].as_str().unwrap().ends_with(":2") || u["outpoint"].as_str().unwrap().ends_with(":3")
+            })
+            .cloned()
+            .collect();
+        let mut utxos = kept;
+        utxos.push(json!({ "outpoint": format!("{}:0", tx.compute_txid()), "script_pubkey": dest_script, "value_sats": tx.output[0].value.to_sat(), "height": 305 }));
+        after_facts["utxos"] = json!(utxos);
+        let f2 = d.join("facts-after.json");
+        std::fs::write(&f2, serde_json::to_string_pretty(&after_facts).unwrap()).unwrap();
+        let r2 = d.join("report-after.json");
+        assert_eq!(
+            code(&bmk(&[
+                "scan",
+                "--network",
+                "regtest",
+                "--facts",
+                &s(&f2),
+                "--descriptor",
+                &wpkh(WALLET),
+                "--descriptor",
+                &wpkh(DEST),
+                "--out",
+                &s(&r2)
+            ])),
+            0
+        );
+        let o = bmk(&["after", "--plan", &p, "--before", &r, "--after", &s(&r2), "--min-confirmations", "6"]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        assert!(!stderr(&o).contains("FAIL"), "{}", stderr(&o));
+        // INVERSE of the confirmations: one more asked than the chain has.
+        let o = bmk(&["after", "--plan", &p, "--before", &r, "--after", &s(&r2), "--min-confirmations", "7"]);
+        assert_eq!(code(&o), 7, "{}", stderr(&o));
+    }
+
+    #[test]
+    fn breaking_a_missing_previous_transaction_or_an_answer_with_another_transaction_is_refused() {
+        let (d, _, _, p, out) = planned("flow-breaking", "bitcoin-core");
+        let o = bmk(&["psbt", "--plan", &p, "--signer", "bitcoin-core", "--out-dir", &s(&d.join("again"))]);
+        assert_eq!(code(&o), 3);
+        assert!(stderr(&o).contains("full previous transaction"), "{}", stderr(&o));
+        let mut other = signed(&out.join("tx-0.psbt"), WALLET);
+        other.unsigned_tx.output[0].value -= bitcoin::Amount::from_sat(1_000);
+        let answer = d.join("other.psbt");
+        std::fs::write(&answer, other.serialize()).unwrap();
+        let o = bmk(&[
+            "finalize",
+            "--plan",
+            &p,
+            "--psbt",
+            &s(&out.join("tx-0.psbt")),
+            "--answer",
+            &s(&answer),
+            "--out",
+            &s(&d.join("tx.hex")),
+        ]);
+        assert_eq!(code(&o), 7, "{}", stderr(&o));
+        assert!(stderr(&o).contains("another transaction"), "{}", stderr(&o));
+        assert!(!d.join("tx.hex").exists(), "nothing written when refused");
+        let o = bmk(&["psbt", "--plan", &p, "--signer", "trezor", "--out-dir", &s(&d.join("x"))]);
+        assert_eq!(code(&o), 2);
+    }
+
+    #[test]
+    fn neutral_the_same_plan_gives_the_same_psbt() {
+        let (d, _, _, p, out) = planned("flow-neutral", "bitcoin-core");
+        let prev = d.join("prev.txt");
+        let again = d.join("again");
+        assert_eq!(
+            code(&bmk(&[
+                "psbt",
+                "--plan",
+                &p,
+                "--prev-txs",
+                &s(&prev),
+                "--signer",
+                "bitcoin-core",
+                "--out-dir",
+                &s(&again)
+            ])),
+            0
+        );
+        assert_eq!(std::fs::read(out.join("tx-0.psbt")).unwrap(), std::fs::read(again.join("tx-0.psbt")).unwrap());
+    }
+
+    #[test]
+    fn inverse_a_signer_answers_by_the_qr_code_it_reads_and_the_answer_is_read_back() {
+        let (d, _, _, p, out) = planned("flow-inverse", "jade");
+        assert!(std::fs::read_to_string(out.join("tx-0.ur.txt")).unwrap().starts_with("UR:CRYPTO-PSBT/"));
+        let parts = bmk_transport::ur_encode(
+            &signed(&out.join("tx-0.psbt"), WALLET).serialize(),
+            bmk_transport::UrType::CryptoPsbt,
+            80,
+            2,
+        )
+        .unwrap();
+        let answer = d.join("answer.ur.txt");
+        std::fs::write(&answer, parts.join("\n")).unwrap();
+        let o = bmk(&[
+            "finalize",
+            "--plan",
+            &p,
+            "--psbt",
+            &s(&out.join("tx-0.psbt")),
+            "--answer",
+            &s(&answer),
+            "--out",
+            &s(&d.join("tx.hex")),
+        ]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        let (_, _, _, _, coldcard) = planned("flow-inverse-bbqr", "coldcard-q");
+        assert!(std::fs::read_to_string(coldcard.join("tx-0.bbqr.txt")).unwrap().starts_with("B$ZP"));
+    }
+
+    #[test]
+    fn derived_the_psbt_proves_each_amount_and_carries_the_derivations() {
+        let (_, _, _, _, out) = planned("flow-derived", "bitcoin-core");
+        let psbt = Psbt::deserialize(&std::fs::read(out.join("tx-0.psbt")).unwrap()).unwrap();
+        for input in &psbt.inputs {
+            assert_eq!(input.non_witness_utxo.as_ref().map(|t| t.compute_txid().to_string()), Some(txid()));
+            assert!(input.witness_utxo.is_some());
+            assert_eq!(input.bip32_derivation.len(), 1);
+        }
+        assert_eq!(
+            psbt.outputs[0].bip32_derivation.len(),
+            1,
+            "the destination's derivation, for the signer to recognise it"
+        );
+        assert_eq!(
+            bmk_transport::read_psbt(std::fs::read_to_string(out.join("tx-0.psbt.txt")).unwrap().as_bytes()).unwrap(),
+            std::fs::read(out.join("tx-0.psbt")).unwrap()
+        );
+    }
 }

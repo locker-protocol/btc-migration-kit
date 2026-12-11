@@ -302,3 +302,320 @@ pub(crate) fn run_plan(args: PlanArgs) -> Result<(), Failure> {
     }
     Ok(())
 }
+
+/// A check before broadcast (`bmk finalize`) or after it (`bmk after`) failed.
+pub(crate) const EXIT_CHECKS: u8 = 7;
+
+/// One transaction of a plan file, as the later commands need it.
+struct PlannedTx {
+    unsigned: bitcoin::Transaction,
+    inputs: Vec<(OutPoint, bitcoin::TxOut, Descriptor<miniscript::descriptor::DefiniteDescriptorKey>)>,
+    output_indexes: Vec<u32>,
+    fee: Amount,
+}
+
+/// A plan file: its JSON, its transactions, its destination and its cap.
+struct PlanFile {
+    value: Value,
+    txs: Vec<PlannedTx>,
+    destination: Descriptor<DescriptorPublicKey>,
+    max_fee: Amount,
+}
+
+fn read_plan(path: &std::path::Path) -> Result<PlanFile, Failure> {
+    let value = json_of(path, MAX_FACTS_BYTES, "plan", EXIT_INPUT)?;
+    let bad = |what: &str| fail(EXIT_INPUT, format!("plan refused: {what}"));
+    if value["format"] != "migration-plan/1" {
+        return Err(bad("not a migration-plan/1 file"));
+    }
+    if !bmk_plan::digest_holds(&value) {
+        return Err(bad("its digest is not the SHA-256 of its content: it was changed after it was made"));
+    }
+    let destination =
+        Descriptor::<DescriptorPublicKey>::from_str(value["context"]["destination"].as_str().unwrap_or_default())
+            .map_err(|_| bad("no destination in its context (made by bmk plan?)"))?;
+    let max_fee =
+        Amount::from_sat(value["context"]["max_fee_sats"].as_u64().ok_or_else(|| bad("no fee cap in its context"))?);
+    let mut txs = Vec::new();
+    for t in value["transactions"].as_array().into_iter().flatten() {
+        let unsigned: bitcoin::Transaction =
+            bitcoin::consensus::encode::deserialize_hex(t["unsigned_tx"].as_str().unwrap_or_default())
+                .map_err(|_| bad("an unsigned transaction that does not decode"))?;
+        let mut inputs = Vec::new();
+        for (n, i) in t["inputs"].as_array().into_iter().flatten().enumerate() {
+            let outpoint =
+                OutPoint::from_str(i["outpoint"].as_str().unwrap_or_default()).map_err(|_| bad("an outpoint"))?;
+            if unsigned.input.get(n).map(|x| x.previous_output) != Some(outpoint) {
+                return Err(bad("its inputs are not those of its unsigned transaction"));
+            }
+            let prevout = bitcoin::TxOut {
+                value: Amount::from_sat(i["value_sats"].as_u64().ok_or_else(|| bad("an input value"))?),
+                script_pubkey: ScriptBuf::from_bytes(
+                    Vec::<u8>::from_hex(i["script_pubkey"].as_str().unwrap_or_default())
+                        .map_err(|_| bad("an input script"))?,
+                ),
+            };
+            let descriptor = Descriptor::<DescriptorPublicKey>::from_str(i["descriptor"].as_str().unwrap_or_default())
+                .ok()
+                .and_then(|d| d.at_derivation_index(0).ok())
+                .ok_or_else(|| bad("an input without its descriptor"))?;
+            if descriptor.script_pubkey() != prevout.script_pubkey {
+                return Err(bad("an input whose descriptor does not give its script"));
+            }
+            inputs.push((outpoint, prevout, descriptor));
+        }
+        let output_indexes = t["outputs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|o| o["index"].as_u64().map(|i| i as u32))
+            .collect();
+        let fee = Amount::from_sat(t["fee_sats"].as_u64().ok_or_else(|| bad("a transaction without its fee"))?);
+        txs.push(PlannedTx { unsigned, inputs, output_indexes, fee });
+    }
+    Ok(PlanFile { value, txs, destination, max_fee })
+}
+
+#[derive(Args)]
+pub(crate) struct PsbtArgs {
+    /// The plan written by `bmk plan`.
+    #[arg(long, value_name = "PATH")]
+    plan: PathBuf,
+    /// The full previous transactions of the plan's inputs, one hex transaction per line (from the
+    /// person's node: `bitcoin-cli getrawtransaction TXID`). Every input but a Taproot one needs
+    /// its own: a signer proves the amount of a segwit v0 input only with it.
+    #[arg(long = "prev-txs", value_name = "PATH")]
+    prev_txs: Option<PathBuf>,
+    /// The signer: coldcard-q, coldcard-mk4, keystone-3-pro, passport, jade, seedsigner, krux,
+    /// sparrow or bitcoin-core. It decides the PSBT version and the QR code written.
+    #[arg(long, value_name = "NAME")]
+    signer: String,
+    /// The directory to write tx-N.psbt (binary), tx-N.psbt.txt (base64) and the QR parts in.
+    #[arg(long = "out-dir", value_name = "PATH")]
+    out_dir: PathBuf,
+}
+
+pub(crate) fn run_psbt(args: PsbtArgs) -> Result<(), Failure> {
+    use miniscript::psbt::{PsbtInputExt as _, PsbtOutputExt as _};
+    let plan = read_plan(&args.plan)?;
+    let signer = bmk_psbt::Signer::from_name(&args.signer).ok_or_else(|| {
+        let names: Vec<&str> = bmk_psbt::Signer::ALL.iter().map(|s| s.name()).collect();
+        fail(EXIT_USAGE, format!("--signer must be one of: {}", names.join(", ")))
+    })?;
+    let mut prevs: BTreeMap<bitcoin::Txid, bitcoin::Transaction> = BTreeMap::new();
+    if let Some(path) = &args.prev_txs {
+        let (text, _) = read_text(path, MAX_FACTS_BYTES, "previous transactions file", EXIT_INPUT)?;
+        for (n, line) in text.lines().map(str::trim).filter(|l| !l.is_empty()).enumerate() {
+            let tx: bitcoin::Transaction = bitcoin::consensus::encode::deserialize_hex(line)
+                .map_err(|_| fail(EXIT_INPUT, format!("previous transactions: line {} is not a transaction", n + 1)))?;
+            prevs.insert(tx.compute_txid(), tx);
+        }
+    }
+    std::fs::create_dir_all(&args.out_dir)
+        .map_err(|e| fail(EXIT_OUTPUT, format!("cannot create {}: {e}", shown(&args.out_dir))))?;
+    let write = |name: String, bytes: &[u8]| {
+        let path = args.out_dir.join(&name);
+        std::fs::write(&path, bytes).map_err(|e| fail(EXIT_OUTPUT, format!("cannot write {}: {e}", shown(&path))))
+    };
+    for (n, t) in plan.txs.iter().enumerate() {
+        let mut psbt = bitcoin::psbt::Psbt::from_unsigned_tx(t.unsigned.clone())
+            .map_err(|e| fail(EXIT_INPUT, format!("plan refused: transaction {n}: {e}")))?;
+        for (i, (outpoint, prevout, descriptor)) in t.inputs.iter().enumerate() {
+            let input = &mut psbt.inputs[i];
+            input.witness_utxo = Some(prevout.clone());
+            match prevs.get(&outpoint.txid) {
+                Some(prev) if prev.output.get(outpoint.vout as usize) == Some(prevout) => input.non_witness_utxo = Some(prev.clone()),
+                Some(_) => {
+                    return Err(fail(EXIT_INPUT, format!("transaction {n}, input {i}: its previous transaction does not hold the plan's amount and script")))
+                }
+                None if descriptor.desc_type() == DescriptorType::Tr => {}
+                None => {
+                    return Err(fail(EXIT_INPUT, format!("transaction {n}, input {i}: its full previous transaction {} is needed (--prev-txs)", outpoint.txid)))
+                }
+            }
+            input
+                .update_with_descriptor_unchecked(descriptor)
+                .map_err(|e| fail(EXIT_INPUT, format!("transaction {n}, input {i}: {e}")))?;
+        }
+        for (o, index) in t.output_indexes.iter().enumerate() {
+            let definite = plan
+                .destination
+                .at_derivation_index(*index)
+                .map_err(|e| fail(EXIT_INPUT, format!("destination index {index}: {e}")))?;
+            psbt.outputs[o]
+                .update_with_descriptor_unchecked(&definite)
+                .map_err(|e| fail(EXIT_INPUT, format!("transaction {n}, output {o}: {e}")))?;
+        }
+        let written =
+            bmk_psbt::for_signer(&psbt.serialize(), signer, false).map_err(|e| fail(EXIT_INPUT, e.to_string()))?;
+        write(format!("tx-{n}.psbt"), &written.bytes)?;
+        write(format!("tx-{n}.psbt.txt"), format!("{}\n", bmk_transport::to_base64(&written.bytes)).as_bytes())?;
+        let parts = match signer.qr() {
+            bmk_psbt::QrPreference::UrCryptoPsbt => Some((
+                "ur",
+                bmk_transport::ur_encode(&written.bytes, bmk_transport::UrType::CryptoPsbt, 120, 0)
+                    .map_err(|e| fail(EXIT_INPUT, e.to_string()))?,
+            )),
+            bmk_psbt::QrPreference::Bbqr => Some((
+                "bbqr",
+                bmk_transport::bbqr_encode(&written.bytes, bmk_transport::BbqrEncoding::Zlib, 12)
+                    .map_err(|e| fail(EXIT_INPUT, e.to_string()))?,
+            )),
+            bmk_psbt::QrPreference::FileOnly => None,
+        };
+        if let Some((kind, parts)) = parts {
+            write(format!("tx-{n}.{kind}.txt"), format!("{}\n", parts.join("\n")).as_bytes())?;
+        }
+        let _ = writeln!(
+            std::io::stderr(),
+            "tx-{n}: {} input(s), PSBT version 0 for {}, {} bytes",
+            t.inputs.len(),
+            signer.name(),
+            written.bytes.len()
+        );
+    }
+    Ok(())
+}
+
+/// A signer's answer, from a file: binary, base64 or hex, or the parts of a UR or BBQr code one per
+/// line; always given back as a version 0 PSBT.
+fn read_answer(path: &std::path::Path) -> Result<bitcoin::psbt::Psbt, Failure> {
+    let bytes = crate::read_limited(path, MAX_FACTS_BYTES, "answer", EXIT_INPUT)?;
+    let refused = |e: String| fail(EXIT_INPUT, format!("answer {} refused: {e}", shown(path)));
+    let text = String::from_utf8_lossy(&bytes);
+    let first = text.trim_start().get(..3).unwrap_or_default().to_ascii_lowercase();
+    let psbt = if first.starts_with("ur:") {
+        let mut d = bmk_transport::UrDecoder::new();
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            d.receive(line).map_err(|e| refused(e.to_string()))?;
+        }
+        d.message().map_err(|e| refused(e.to_string()))?.ok_or_else(|| refused("the UR parts are incomplete".into()))?
+    } else if first.starts_with("b$") {
+        let mut d = bmk_transport::BbqrDecoder::new();
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            d.receive(line).map_err(|e| refused(e.to_string()))?;
+        }
+        d.message().ok_or_else(|| refused("the BBQr parts are incomplete".into()))?.to_vec()
+    } else {
+        bmk_transport::read_psbt(&bytes).map_err(|e| refused(e.to_string()))?
+    };
+    let v0 = bmk_psbt::convert(&psbt, bmk_psbt::PsbtVersion::V0, false).map_err(|e| refused(e.to_string()))?;
+    bitcoin::psbt::Psbt::deserialize(&v0.bytes).map_err(|e| refused(e.to_string()))
+}
+
+#[derive(Args)]
+pub(crate) struct FinalizeArgs {
+    /// The plan written by `bmk plan`.
+    #[arg(long, value_name = "PATH")]
+    plan: PathBuf,
+    /// Which transaction of the plan (tx-N).
+    #[arg(long, value_name = "N", default_value_t = 0)]
+    transaction: usize,
+    /// The PSBT `bmk psbt` wrote for it (tx-N.psbt).
+    #[arg(long, value_name = "PATH")]
+    psbt: PathBuf,
+    /// A signer's answer (repeatable, one per cosigner): a PSBT file, base64 or hex, or UR or BBQr
+    /// parts one per line.
+    #[arg(long = "answer", value_name = "PATH")]
+    answers: Vec<PathBuf>,
+    /// Where to write the finalized transaction (hex), for `testmempoolaccept` then broadcast.
+    #[arg(long, value_name = "PATH")]
+    out: PathBuf,
+}
+
+pub(crate) fn run_finalize(args: FinalizeArgs) -> Result<(), Failure> {
+    let plan = read_plan(&args.plan)?;
+    let t = plan
+        .txs
+        .get(args.transaction)
+        .ok_or_else(|| fail(EXIT_USAGE, format!("the plan has no transaction {}", args.transaction)))?;
+    if args.answers.is_empty() {
+        return Err(fail(EXIT_USAGE, "give at least one --answer"));
+    }
+    let ours = read_answer(&args.psbt)?;
+    let answers = args.answers.iter().map(|a| read_answer(a)).collect::<Result<Vec<_>, _>>()?;
+    let expected = bmk_finalize::Expected {
+        unsigned_tx: t.unsigned.clone(),
+        inputs: t
+            .inputs
+            .iter()
+            .map(|(_, prevout, descriptor)| bmk_finalize::ExpectedInput {
+                prevout: prevout.clone(),
+                descriptor: descriptor.clone(),
+            })
+            .collect(),
+        fee: t.fee,
+        max_fee: plan.max_fee,
+    };
+    let mut err = std::io::stderr();
+    match bmk_finalize::finalize(&ours, &answers, &expected) {
+        Ok(done) => {
+            let hex = format!("{}\n", bitcoin::consensus::encode::serialize_hex(&done.tx));
+            std::fs::write(&args.out, hex)
+                .map_err(|e| fail(EXIT_OUTPUT, format!("cannot write {}: {e}", shown(&args.out))))?;
+            let _ = writeln!(
+                err,
+                "finalized: txid {}, {} checks held, {} signature(s) kept",
+                done.tx.compute_txid(),
+                done.checks.len(),
+                done.signed.len()
+            );
+            for note in &done.ignored {
+                let _ = writeln!(err, "ignored: {note}");
+            }
+            let _ = writeln!(err, "next: bitcoin-cli testmempoolaccept, then sendrawtransaction, on your own node");
+            Ok(())
+        }
+        Err(e) => Err(fail(EXIT_CHECKS, format!("not finalized: {e}"))),
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct AfterArgs {
+    /// The plan written by `bmk plan`.
+    #[arg(long, value_name = "PATH")]
+    plan: PathBuf,
+    /// The report `bmk scan` wrote before the migration (the one the plan was made from).
+    #[arg(long, value_name = "PATH")]
+    before: PathBuf,
+    /// A report `bmk scan` wrote after the migration's transactions confirmed.
+    #[arg(long, value_name = "PATH")]
+    after: PathBuf,
+    /// The confirmations each planned output needs.
+    #[arg(long = "min-confirmations", value_name = "N", default_value_t = 6)]
+    min_confirmations: u64,
+}
+
+pub(crate) fn run_after(args: AfterArgs) -> Result<(), Failure> {
+    let plan = read_plan(&args.plan)?;
+    let before = json_of(&args.before, MAX_FACTS_BYTES, "report before", EXIT_INPUT)?;
+    let after = json_of(&args.after, MAX_FACTS_BYTES, "report after", EXIT_INPUT)?;
+    for (r, what) in [(&before, "report before"), (&after, "report after")] {
+        if bmk_scan::canonical::report_digest(r) != r["digest"].as_str().unwrap_or_default() {
+            return Err(fail(EXIT_INPUT, format!("{what} refused: its digest is not the SHA-256 of its content")));
+        }
+    }
+    if plan.value["context"]["report_digest"] != before["digest"] {
+        return Err(fail(EXIT_INPUT, "report before refused: the plan was not made from it"));
+    }
+    let v = bmk_plan::after::verify_value(&plan.value, &before, &after, args.min_confirmations);
+    let mut err = std::io::stderr();
+    for c in &v.checks {
+        let _ = writeln!(err, "{} {}: {}", if c.ok { "ok  " } else { "FAIL" }, c.name, c.detail);
+    }
+    for l in &v.levels {
+        let _ = writeln!(
+            err,
+            "{}: {} output(s), {} sats before; {} output(s), {} sats after",
+            l.level, l.before.0, l.before.1, l.after.0, l.after.1
+        );
+    }
+    for d in &v.deposits_on_migrated_scripts {
+        let _ = writeln!(err, "ALERT: {d} was paid to a script the plan migrated: its key is exposed, move it too");
+    }
+    if v.ok() {
+        Ok(())
+    } else {
+        Err(fail(EXIT_CHECKS, "the migration is not complete or a migrated script received coins"))
+    }
+}

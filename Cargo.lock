@@ -145,9 +145,12 @@ version = "0.1.0-dev"
 dependencies = [
  "bitcoin",
  "bmk-core",
+ "bmk-finalize",
  "bmk-inputs",
  "bmk-plan",
+ "bmk-psbt",
  "bmk-scan",
+ "bmk-transport",
  "clap",
  "miniscript",
  "serde_json",

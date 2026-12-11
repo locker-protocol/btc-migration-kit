@@ -415,7 +415,9 @@ fn plan_transaction(
 
 impl Plan {
     /// The plan as JSON, with the SHA-256 of its canonical form (keys sorted, no spaces) as `digest`.
-    pub fn to_value(&self) -> Value { self.to_value_with(Value::Null) }
+    pub fn to_value(&self) -> Value {
+        self.to_value_with(Value::Null)
+    }
 
     /// The plan as JSON with a `context` member (what it was made from: the report's digest, the
     /// destination, the options), covered by the digest. A null context is left out.
@@ -484,6 +486,17 @@ impl Plan {
         value["digest"] = Value::String(digest);
         value
     }
+}
+
+/// Whether a plan's JSON still has the digest of its content: the SHA-256 of its canonical form
+/// without the `digest` member. A plan changed after it was made fails.
+pub fn digest_holds(plan: &Value) -> bool {
+    let Some(stated) = plan.get("digest").and_then(Value::as_str) else { return false };
+    let mut content = plan.clone();
+    if let Some(m) = content.as_object_mut() {
+        m.remove("digest");
+    }
+    sha256::Hash::hash(canonical(&content).as_bytes()).to_string() == stated
 }
 
 /// JSON with object keys sorted and no white space.

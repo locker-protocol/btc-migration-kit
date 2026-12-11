@@ -9,7 +9,8 @@
 //! * 3: an input (descriptor, extended key, address list, declaration) was refused;
 //! * 4: the facts file was refused, or describes another network;
 //! * 5: the report could not be written;
-//! * 6: `vectors`: a test vector failed.
+//! * 6: `vectors`: a test vector failed;
+//! * 7: `finalize` or `after`: a check before or after the broadcast failed.
 //!
 //! No message repeats a secret: a command line that cannot be read is shown
 //! back only when no argument looks like private key material or a recovery
@@ -58,7 +59,8 @@ const REFERENCE_VECTORS: &str = include_str!("../../../vectors/reference/test_ve
     version,
     about = "Classifies Bitcoin outputs under BIP 362 (output public key exposure). Offline: reads local files only.",
     after_help = "Exit codes: 0 report written, 1 internal error, 2 usage error, 3 input refused, \
-                  4 facts refused or for another network, 5 report not written, 6 a test vector failed."
+                  4 facts refused or for another network, 5 report not written, 6 a test vector failed, \
+                  7 a check before or after broadcast failed."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -76,6 +78,12 @@ enum Command {
     ReportPdf(ReportPdfArgs),
     /// Plan the migration of the exposed outputs of a report to fresh hash-committed destinations.
     Plan(migrate::PlanArgs),
+    /// Write the PSBT of each transaction of a plan for a signer, with its QR parts.
+    Psbt(migrate::PsbtArgs),
+    /// Verify the signers' answers and hold the finalized transaction to the plan before broadcast.
+    Finalize(migrate::FinalizeArgs),
+    /// Verify on chain, from a report before and a report after, that the migration happened.
+    After(migrate::AfterArgs),
 }
 
 #[derive(Args)]
@@ -391,6 +399,9 @@ fn main() -> ExitCode {
         Command::Vectors(args) => run_vectors(args),
         Command::ReportPdf(args) => run_report_pdf(args),
         Command::Plan(args) => migrate::run_plan(args),
+        Command::Psbt(args) => migrate::run_psbt(args),
+        Command::Finalize(args) => migrate::run_finalize(args),
+        Command::After(args) => migrate::run_after(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

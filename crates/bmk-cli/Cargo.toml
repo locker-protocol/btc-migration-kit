@@ -17,6 +17,9 @@ bmk-core = { workspace = true }
 bmk-inputs = { workspace = true }
 bmk-scan = { workspace = true }
 bmk-plan = { workspace = true }
+bmk-psbt = { workspace = true }
+bmk-transport = { workspace = true }
+bmk-finalize = { workspace = true }
 miniscript = { workspace = true }
 bitcoin = { workspace = true }
 serde_json = { workspace = true }

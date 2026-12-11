@@ -85,6 +85,46 @@ elsewhere. `node --test web/page.test.mjs` holds the 16 pages to the module and 
 `web/smoke.mjs` drives them in a headless Chrome on the developer's machine (`CHROME_BIN=...`;
 `SMOKE_SHOTS=<dir>` keeps screenshots, `SMOKE_LIVE=1` adds one reading from mempool.space).
 
+## Migrating (milestone 2, in progress)
+
+From the report of a scan, the kit plans the migration of the outputs whose key is visible, writes
+the unsigned transactions for the person's own signers, checks what the signers return, and checks
+the result on chain. It never holds a key.
+
+```
+bmk plan --report report.json --facts facts.json --network bitcoin \
+  --descriptor 'wpkh([fp/84h/0h/0h]xpub.../<0;1>/*)' \
+  --destination 'wpkh([fp/84h/0h/1h]xpub.../0/*)' --fee-rate 4 --max-fee 20000 --out plan.json
+bmk psbt --plan plan.json --prev-txs prev.txt --signer coldcard-q --out-dir psbt/
+# sign psbt/tx-0.psbt (or its QR parts) on the signer, then:
+bmk finalize --plan plan.json --psbt psbt/tx-0.psbt --answer signed.psbt --out tx.hex
+# bitcoin-cli testmempoolaccept, then sendrawtransaction, on your own node; once confirmed:
+bmk after --plan plan.json --before report.json --after report-after.json
+```
+
+* `bmk plan` (crate `bmk-plan`): outputs at `EXPOSED_AT_REST` first, then `UNDETERMINED`, scripts by
+  value, every output of a script together; outputs at `EXPOSED_ON_SPEND`, small ones (1,000 sats or
+  less, which may carry an inscription) and those no descriptor derives stay. One fresh destination
+  per migrated script, from a ranged hash-committed descriptor the same scan derived; `tr()` is
+  refused, since a Taproot output shows its key once paid. Freshness comes from the facts: a
+  complete history, no history and no published key at each index taken. The fee is computed on
+  an upper bound of the signed weight, under a cap. BIP 329 labels give clusters: a transaction
+  that links several is reported, and `--per-cluster` makes one transaction per cluster. The plan
+  is JSON with its SHA-256.
+* `bmk psbt` (crates `bmk-psbt`, `bmk-transport`): PSBT version 0 by default (Bitcoin Core 32
+  writes version 2, which part of the signers do not read), the full previous transaction of every
+  input but a Taproot one so that the signer can prove each amount, the derivations of the inputs
+  and of the destination; base64 and the QR parts the signer reads (UR `crypto-psbt` or BBQr).
+  Every QR decoder is bounded before it allocates.
+* `bmk finalize` (crate `bmk-finalize`): nothing of an answer is kept but its signatures, each
+  verified against a sighash recomputed from the plan, multisig included; then the transaction is
+  held to the plan (txid, inputs, outputs, fee under the cap) before anything is broadcast.
+* `bmk after`: the planned outputs arrived and are confirmed, the spent ones are gone, the kept ones
+  did not move, the totals per level before and after, and an alert for any payment to a migrated
+  script.
+* Not yet: the signer bench on real devices (Coldcard, Keystone, Passport, Jade, SeedSigner, Krux),
+  published end-to-end vectors, the Esplora and Bitcoin Core wallet sources.
+
 ## What it does not do
 
 * **No keys.** It never receives, derives or prints a private key, an extended private key or a
@@ -96,7 +136,8 @@ elsewhere. `node --test web/page.test.mjs` holds the 16 pages to the module and 
   is shown back only when no argument looks like a secret, and a file path that does is not shown.
   Comment lines and the text of a signed message are prose: they are not checked for a phrase, and
   are never repeated either.
-* **No signing.** Nothing is signed.
+* **No signing.** Nothing is signed: `bmk psbt` writes unsigned PSBTs for the person's own
+  signers, and `bmk finalize` only verifies the signatures they return.
 * **No network in the scanner.** `bmk scan` opens no connection: no node, no server, no telemetry.
   Tests prove it: no networking crate in `Cargo.lock`; no socket API and no way to run another
   program (`std::process` beyond the exit code) in its sources; no I/O at all in the three library
@@ -342,6 +383,9 @@ workspace.
 * `crates/bmk-scan`: the scan (gap limit, matching, attributes) and the report, with its canonical
   JSON digest. No I/O.
 * `crates/bmk-cli`: the `bmk` command. It reads and writes files, and opens no connection.
+* `crates/bmk-plan`, `crates/bmk-psbt`, `crates/bmk-transport`, `crates/bmk-finalize`: the
+  migration of milestone 2 (the plan and the check after it, PSBT versions, files and QR codes,
+  signatures and the checks before broadcast). No I/O.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Bitcoin Core REST, index
   tables); the only crate with sockets.
 * `crates/bmk-wasm` and `wasm/`: the classification core (bmk-core, bmk-inputs, bmk-scan) as a
