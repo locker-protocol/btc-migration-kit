@@ -11,6 +11,13 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
       page to the end, each transaction checked by a Merkle proof against its block header. An
       https:// address is read through the system's curl (the kit holds no TLS code). A public
       instance needs --allow-remote: it sees every script asked and can link them.
+  bmk-facts wallet --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --birthday DATE
+                   --out PATH [--wallet NAME] [--gap-limit N] [--no-neighbours] [--allow-remote]
+      A watch-only wallet of your Bitcoin Core (25 or later), named NAME (bmk-facts-watch by
+      default; created without private keys if absent, kept on the node). Each script is imported
+      with the birthday (genesis, YYYY-MM-DD or a Unix time) and the node rescans from it
+      (-blockfilterindex=1 makes it fast). Partial history: nothing before the birthday is seen.
+      No transaction index needed; blocks from the birthday must not be pruned.
   bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core with -rest=1 (30 or later): a local index of every block of the best chain,

@@ -191,6 +191,7 @@ Facts from a source you run (lot M1b; inputs as for `bmk scan`):
 bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoin --xpub zpub... --out facts.json
 bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file wallet.json --out facts.json
 bmk-facts esplora --esplora http://127.0.0.1:3000 --network bitcoin --descriptor-file wallet.json --out facts.json
+bmk-facts wallet --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --descriptor-file wallet.json --birthday 2021-06-01 --out facts.json
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
@@ -221,6 +222,20 @@ bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ -
   redirect, every answer bounded, the address the kit checked pinned with `--resolve`). A public
   instance needs `--allow-remote`: it sees every script asked, and its operator can link them. On
   the regtest scenarios, its facts are those electrs gives, byte for byte in what they list.
+* `wallet`: the same light mode from a watch-only wallet of your own Bitcoin Core (25 or later),
+  rescanned from a birthday (`genesis`, a date or a Unix time). Each batch of scripts the scan asks
+  about is imported into a wallet without private keys (`--wallet`, `bmk-facts-watch` by default;
+  created if absent, a wallet holding keys is refused) as `raw()` descriptors with the birthday as
+  timestamp, and the node rescans from it (`-blockfilterindex=1` makes that fast); a script already
+  in the wallet with that birthday or an earlier one is not imported again. That is one rescan per
+  batch the scan asks about: 24 on the first reading of the regtest scenarios' 19 descriptors, none
+  on the second; importing ranged descriptors whole, for one rescan, is left for later. The histories come from
+  the wallet's transactions, the spent outputs' scripts from the node's undo data
+  (`getrawtransaction` with verbosity 2), each transaction is checked by the node's Merkle proof
+  (`gettxoutproof`): no transaction index needed, but the blocks from the birthday must not be
+  pruned. A birthday after the node's tip is refused (Bitcoin Core would not apply it). Partial
+  history: nothing before the birthday is seen. The wallet stays on the node. On the regtest
+  scenarios, its facts are those electrs gives.
 * `utxos`: Bitcoin Core's UTXO set (`scantxoutset` over RPC, with the node's cookie file, which is
   read only for the request header and never shown). The unspent outputs at the node's tip, in
   one pass over the UTXO set per batch of scripts, without an index; no history, so hash-committed
@@ -399,7 +414,7 @@ workspace.
   migration of milestone 2 (the plan and the check after it, PSBT versions, files and QR codes,
   signatures and the checks before broadcast). No I/O.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Esplora, Bitcoin Core
-  REST and RPC, index tables); the only crate with sockets, and the only one that runs `curl` (for
+  REST, RPC and watch-only wallet, index tables); the only crate with sockets, and the only one that runs `curl` (for
   an `https://` Esplora).
 * `crates/bmk-wasm` and `wasm/`: the classification core (bmk-core, bmk-inputs, bmk-scan) as a
   WebAssembly module for a browser page: an address list scanned against a facts document, the
@@ -412,8 +427,8 @@ workspace.
   compares byte for byte; `node --test wasm/module.test.mjs` holds the module to `bmk scan`. The
   crate is a member of the workspace on purpose: built by a path from outside it, the module would
   change with the folder it is built in.
-* `regtest/`: the scenarios of the study played on Bitcoin Core, electrs and an Esplora server in
-  containers, and the
+* `regtest/`: the scenarios of the study played on Bitcoin Core (its index, its UTXO set and a
+  watch-only wallet), electrs and an Esplora server in containers, and the
   comparison of `index-tables` with btc-exposure-index's scanner on the same chain.
 * `web/`: the address-check page, a static page that runs the WebAssembly module in the browser
   (see "The address-check page" above).

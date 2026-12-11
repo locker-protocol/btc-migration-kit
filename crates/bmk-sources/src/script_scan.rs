@@ -9,7 +9,8 @@
 //! scripts that hold unspent outputs, the "neighbour" scripts are asked too: the other encodings and
 //! wrappers of the same keys (P2PK, P2PKH, P2WPKH, P2SH-P2WPKH, an untweaked P2TR) and of the same
 //! script (P2SH, P2WSH, P2SH-P2WSH). The parents of every listed transaction are fetched for the
-//! scripts their spent outputs carry.
+//! scripts their spent outputs carry, unless the server gives those scripts itself (a node, from
+//! its undo data).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,9 +40,19 @@ pub trait ScriptIndex {
     fn raw_transactions(&mut self, txids: &[&Txid]) -> Result<Vec<Vec<u8>>, String>;
     /// The header of the block at `height` on the server's chain.
     fn header(&mut self, height: u32) -> Result<Header, String>;
-    /// The Merkle branch of `txid` in the block at `height`: its position in the block and the
-    /// sibling hashes from the leaf upwards, in internal byte order.
-    fn merkle_branch(&mut self, txid: &Txid, height: u32) -> Result<(u64, Vec<[u8; 32]>), String>;
+    /// Whether the server's proof puts `txid` in the block at `height`, whose header is `header`.
+    fn proves_inclusion(&mut self, txid: &Txid, height: u32, header: &Header) -> Result<bool, String>;
+    /// The scripts of the outputs `tx` spends (`None` for a coinbase input), when the server gives
+    /// them without the parent transactions (a node, from the block's undo data). `Ok(None)`, the
+    /// default: [`scan`] fetches the parents with [`ScriptIndex::raw_transactions`].
+    fn prevout_scripts(&mut self, _tx: &Transaction, _height: u32) -> Result<Option<Vec<Option<ScriptBuf>>>, String> {
+        Ok(None)
+    }
+}
+
+/// Whether the Merkle branch `branch` puts `txid` at `position` under `header`'s Merkle root.
+pub fn branch_proves(txid: &Txid, position: u64, branch: &[[u8; 32]], header: &Header) -> bool {
+    proves_inclusion(txid, position, branch, &header.merkle_root)
 }
 
 /// What a scan found, for the facts document.
@@ -116,11 +127,24 @@ pub fn scan<I: ScriptIndex>(
     }
     let neighbours_with_history = near.iter().filter(|s| !hist[*s].confirmed.is_empty()).count();
 
-    // Prevout scripts: the parents of every listed transaction.
+    // Prevout scripts: given by the server, or read from the parents of the listed transactions.
     let listed: Vec<Txid> = txs.keys().copied().collect();
+    let mut given: BTreeMap<Txid, Vec<Option<ScriptBuf>>> = BTreeMap::new();
+    for t in &listed {
+        if let Some(scripts) = ix.prevout_scripts(&txs[t], heights[t])? {
+            let tx = &txs[t];
+            let shaped = scripts.len() == tx.input.len()
+                && tx.input.iter().zip(&scripts).all(|(i, s)| i.previous_output.is_null() == s.is_none());
+            if !shaped {
+                return Err(format!("the server's spent outputs of {t} do not match its inputs"));
+            }
+            given.insert(*t, scripts);
+        }
+    }
     let parents: BTreeSet<Txid> = txs
-        .values()
-        .flat_map(|t| t.input.iter().map(|i| i.previous_output))
+        .iter()
+        .filter(|(t, _)| !given.contains_key(*t))
+        .flat_map(|(_, tx)| tx.input.iter().map(|i| i.previous_output))
         .filter(|op| !op.is_null())
         .map(|op| op.txid)
         .collect();
@@ -131,9 +155,12 @@ pub fn scan<I: ScriptIndex>(
     for t in &listed {
         let tx = &txs[t];
         let mut prevouts = Vec::new();
-        for i in &tx.input {
+        for (n, i) in tx.input.iter().enumerate() {
             if i.previous_output.is_null() {
                 prevouts.push(Value::Null);
+            } else if let Some(scripts) = given.get(t) {
+                let s = scripts[n].as_ref().ok_or_else(|| format!("{t}: no spent output for input {n}"))?;
+                prevouts.push(json!(s.to_hex_string()));
             } else {
                 let parent = &all[&i.previous_output.txid];
                 let out = parent
@@ -253,8 +280,8 @@ fn check_inclusion<I: ScriptIndex>(ix: &mut I, heights: &BTreeMap<Txid, u32>) ->
         if !headers.contains_key(height) {
             headers.insert(*height, ix.header(*height)?);
         }
-        let (pos, branch) = ix.merkle_branch(txid, *height)?;
-        if !proves_inclusion(txid, pos, &branch, &headers[height].merkle_root) {
+        let header = headers[height];
+        if !ix.proves_inclusion(txid, *height, &header)? {
             return Err(format!("the server's Merkle proof does not put {txid} in the block at height {height}"));
         }
         checked += 1;

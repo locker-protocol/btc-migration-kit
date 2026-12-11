@@ -3,8 +3,8 @@
 # Esplora flavour of electrs (mempool's, v3.3.0) in the containers kit-regtest-bitcoind,
 # kit-regtest-electrs and kit-regtest-esplora (127.0.0.1 only), the nine scenarios played on new
 # wallets, facts written by bmk-facts in its three node modes (full: a local index over Core's REST
-# interface; light: electrs and Esplora, each with and without neighbour scripts; utxo-set:
-# scantxoutset over RPC), every output's level checked by bmk scan and by the reference implementation. A
+# interface; light: electrs, Esplora and a watch-only wallet of the node rescanned from a
+# birthday, each with and without neighbour scripts; utxo-set: scantxoutset over RPC), every output's level checked by bmk scan and by the reference implementation. A
 # reorganisation and an unconfirmed spend are played. The containers are stopped at the end
 # (KIT_KEEP=1 keeps them).
 #
@@ -149,6 +149,43 @@ check "BREAKING: utxo-set: a wrong cookie is refused, and the error does not sho
     sh -c "! '$FACTS' utxos --rpc '$REST' --rpc-cookie '$OUT/bad-cookie' --network regtest --descriptor-file '$DESC' --out '$OUT/z.json' 2>'$OUT/utxos-bad.log' && grep -q 'refused the cookie' '$OUT/utxos-bad.log' && ! grep -q deadbeef '$OUT/utxos-bad.log' && [ ! -e '$OUT/z.json' ]"
 check "BREAKING: utxo-set: a node of another network is refused" \
     sh -c "! '$FACTS' utxos --rpc '$REST' --rpc-cookie '$OUT/rpc-cookie' --network signet --descriptor-file '$DESC' --out '$OUT/w.json' 2>'$OUT/utxos-net.log' && grep -q 'not the network asked' '$OUT/utxos-net.log'"
+# M2h: a watch-only wallet of the node, rescanned from a birthday. A wallet of this run's own name,
+# so that the first reading imports every script and the second one none.
+WALLET=bmk-run-$RUN
+"$FACTS" wallet --rpc "$REST" --rpc-cookie "$OUT/rpc-cookie" --network regtest --descriptor-file "$DESC" \
+    --birthday genesis --wallet "$WALLET" --out "$OUT/facts-wallet.json" 2>"$OUT/wallet.log" ||
+    fail "bmk-facts wallet: $(tail -1 "$OUT/wallet.log")"
+"$FACTS" wallet --rpc "$REST" --rpc-cookie "$OUT/rpc-cookie" --network regtest --descriptor-file "$DESC" \
+    --birthday genesis --wallet "$WALLET" --out "$OUT/facts-wallet-again.json" 2>"$OUT/wallet-again.log" ||
+    fail "bmk-facts wallet, second reading: $(tail -1 "$OUT/wallet-again.log")"
+"$FACTS" wallet --no-neighbours --rpc "$REST" --rpc-cookie "$OUT/rpc-cookie" --network regtest --descriptor-file "$DESC" \
+    --birthday genesis --wallet "$WALLET-bare" --out "$OUT/facts-wallet-bare.json" 2>"$OUT/wallet-bare.log" ||
+    fail "bmk-facts wallet --no-neighbours: $(tail -1 "$OUT/wallet-bare.log")"
+scan wallet
+scan wallet-bare
+check "PASSING: wallet: the facts are at the node's tip, light mode from its watch-only wallet, every listed transaction checked by the node's Merkle proof" \
+    jq -e --arg t "$TIP" '.tip.hash == $t and .provenance.mode == "light" and .provenance.server_kind == "bitcoin-core-wallet" and .history == "partial"
+        and .provenance.merkle_proofs_checked == (.transactions | length) and .provenance.merkle_proofs_checked > 0' "$OUT/facts-wallet.json"
+check "DERIVED: wallet: with neighbour scripts, the same facts as electrs" same_facts light wallet
+check "DERIVED: wallet: without neighbour scripts, the same facts as electrs" same_facts light-bare wallet-bare
+check "DERIVED: wallet: the scan gives every output the level and the evidence it gives from electrs' facts" \
+    sh -c "[ \"\$(jq -c '[.outputs[] | [.outpoint, .level, [.evidence[].rule]]] | sort' '$OUT/report-light.json')\" = \"\$(jq -c '[.outputs[] | [.outpoint, .level, [.evidence[].rule]]] | sort' '$OUT/report-wallet.json')\" ]"
+check "NEUTRAL: wallet: a second reading imports nothing, rescans nothing and gives the same facts" \
+    sh -c "grep -q '(0 imported now, 0 rescan(s))' '$OUT/wallet-again.log' && [ \"\$(jq -c '[.utxos, .transactions]' '$OUT/facts-wallet.json')\" = \"\$(jq -c '[.utxos, .transactions]' '$OUT/facts-wallet-again.json')\" ]"
+# Every block of a regtest chain is within Bitcoin Core's two-hour window of now, so no birthday can
+# leave one out here; a birthday after the tip, which Bitcoin Core would not apply, is refused.
+LATER=$(python3 -I -c "import datetime; print((datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=2)).isoformat())")
+check "BREAKING: wallet: a birthday after the node's tip is refused, nothing written, no wallet created" \
+    sh -c "! '$FACTS' wallet --rpc '$REST' --rpc-cookie '$OUT/rpc-cookie' --network regtest --descriptor-file '$DESC' --birthday '$LATER' --wallet '$WALLET-late' --out '$OUT/l.json' 2>'$OUT/wallet-late.log' && grep -q 'after the node' '$OUT/wallet-late.log' && [ ! -e '$OUT/l.json' ] && ! docker exec kit-regtest-bitcoind ls /home/bitcoin/.bitcoin/regtest/wallets/'$WALLET-late' >/dev/null 2>&1"
+check "BREAKING: wallet: neither the reorganised spend nor the unconfirmed one is in the facts" \
+    jq -e --arg t "$SPEND" --arg u "$PENDING" '[.transactions[].txid] | (index($t) == null and index($u) == null)' "$OUT/facts-wallet.json"
+docker exec kit-regtest-bitcoind bitcoin-cli -regtest -rpccookiefile=/cookie/.cookie -named createwallet \
+    wallet_name="bmk-keys-$RUN" load_on_startup=false >/dev/null || fail "cannot create a wallet with keys"
+check "BREAKING: wallet: a wallet that holds private keys is refused, nothing written" \
+    sh -c "! '$FACTS' wallet --rpc '$REST' --rpc-cookie '$OUT/rpc-cookie' --network regtest --descriptor-file '$DESC' --birthday genesis --wallet 'bmk-keys-$RUN' --out '$OUT/k.json' 2>'$OUT/wallet-keys.log' && grep -q 'holds private keys' '$OUT/wallet-keys.log' && [ ! -e '$OUT/k.json' ]"
+docker exec kit-regtest-bitcoind bitcoin-cli -regtest -rpccookiefile=/cookie/.cookie unloadwallet "bmk-keys-$RUN" >/dev/null 2>&1 || true
+check "BREAKING: wallet: a node of another network is refused" \
+    sh -c "! '$FACTS' wallet --rpc '$REST' --rpc-cookie '$OUT/rpc-cookie' --network signet --descriptor-file '$DESC' --birthday genesis --out '$OUT/u.json' 2>'$OUT/wallet-net.log' && grep -q 'not the network asked' '$OUT/wallet-net.log'"
 rm -f "$OUT/rpc-cookie"
 
 check "BREAKING: a server on another machine is refused without --allow-remote" \
@@ -178,11 +215,12 @@ check "DERIVED: the PDF of the full report is the same bytes twice" cmp -s "$OUT
 check "PASSING: the PDF of the full report is a PDF that names its digest" \
     sh -c "head -c 8 '$OUT/report-full.pdf' | grep -q '%PDF-1.4' && grep -q \"\$(jq -r .digest '$OUT/report-full.json')\" '$OUT/report-full.pdf'"
 REF=${KIT_REFERENCE_DIR:-}
-check "DERIVED: differential bench: the reference implementation gives every output of the six reports the kit's level" \
+check "DERIVED: differential bench: the reference implementation gives every output of the eight reports the kit's level" \
     sh -c "[ -n '$REF' ] && python3 -I '$KIT/bench/differential/diff.py' --reference '$REF' facts \
         '$OUT/facts-full.json' '$OUT/report-full.json' '$OUT/facts-light.json' '$OUT/report-light.json' \
         '$OUT/facts-light-bare.json' '$OUT/report-light-bare.json' '$OUT/facts-utxos.json' '$OUT/report-utxos.json' \
         '$OUT/facts-esplora.json' '$OUT/report-esplora.json' '$OUT/facts-esplora-bare.json' '$OUT/report-esplora-bare.json' \
+        '$OUT/facts-wallet.json' '$OUT/report-wallet.json' '$OUT/facts-wallet-bare.json' '$OUT/report-wallet-bare.json' \
         > '$OUT/diff.log' 2>&1"
 [ -n "$REF" ] || echo "regtest: KIT_REFERENCE_DIR is not set: the differential bench fails, it is never skipped"
 cat "$OUT/diff.log" 2>/dev/null | tail -3

@@ -1,11 +1,12 @@
 """the kit checker: compares the kit's reports in the three modes with the levels the scenarios
 expect, output by output, and prints the table. The light mode is read twice: from electrs (Electrum
-protocol) and from an Esplora server; both must give the levels the scenarios expect of light mode.
+protocol), from an Esplora server and from a watch-only wallet of the node rescanned from a birthday;
+each must give the levels the scenarios expect of light mode.
 
   python3 -I check.py DIR
 
 Reads DIR/expected.json, DIR/report-full.json, DIR/report-light.json, DIR/report-light-bare.json,
-DIR/report-esplora.json, DIR/report-esplora-bare.json;
+DIR/report-esplora.json, DIR/report-esplora-bare.json, DIR/report-wallet.json, DIR/report-wallet-bare.json;
 writes DIR/levels.md. Exit 1 on any difference.
 """
 
@@ -14,9 +15,10 @@ import os
 import sys
 
 MODES = [("full", "report-full.json"), ("light", "report-light.json"), ("light_bare", "report-light-bare.json"),
-         ("esplora", "report-esplora.json"), ("esplora_bare", "report-esplora-bare.json")]
-# The level a reading must give: the Esplora readings are the light mode's.
-AS = {"esplora": "light", "esplora_bare": "light_bare"}
+         ("esplora", "report-esplora.json"), ("esplora_bare", "report-esplora-bare.json"),
+         ("wallet", "report-wallet.json"), ("wallet_bare", "report-wallet-bare.json")]
+# The level a reading must give: the Esplora and wallet readings are the light mode's.
+AS = {"esplora": "light", "esplora_bare": "light_bare", "wallet": "light", "wallet_bare": "light_bare"}
 SHORT = {"EXPOSED_AT_REST": "AT_REST", "EXPOSED_ON_SPEND": "ON_SPEND", "UNDETERMINED": "UNDETERMINED",
          "NOT_EXPOSED": "NOT_EXPOSED"}
 
@@ -45,7 +47,7 @@ def main():
     reports = {m: load(d, f) for m, f in MODES}
     problems = []
     want_history = {"full": "complete", "light": "partial", "light_bare": "partial", "esplora": "partial",
-                    "esplora_bare": "partial"}
+                    "esplora_bare": "partial", "wallet": "partial", "wallet_bare": "partial"}
     for m, r in reports.items():
         if r["facts"]["history"] != want_history[m]:
             problems.append(f"{m}: facts history is {r['facts']['history']}")
@@ -75,8 +77,8 @@ def main():
             cells.append(f"{cell}: {rules(outs[0])}")
         rows.append((e, cells))
     lines = ["| # | Output | Full mode (local index) | Light mode (Electrum) | Light mode, no neighbour scripts "
-             "| Light mode (Esplora) | Esplora, no neighbour scripts |",
-             "| --- | --- | --- | --- | --- | --- | --- |"]
+             "| Light mode (Esplora) | Esplora, no neighbour scripts | Light mode (node's wallet) | Wallet, no neighbour scripts |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for e, cells in rows:
         lines.append(f"| {e['scenario']} | {e['label']} | " + " | ".join(cells) + " |")
     tips = {m: f"{r['facts']['tip']['height']} {r['facts']['tip']['hash']}" for m, r in reports.items()}
@@ -87,7 +89,7 @@ def main():
         f.write(table)
     print(table)
     if len(set(tips.values())) != 1:
-        problems.append(f"the five reports are at different tips: {tips}")
+        problems.append(f"the seven reports are at different tips: {tips}")
     # The scenario set itself: 15 outputs of the 9 scenarios (8 of the study, 1 of lot M1c), never fewer.
     scenarios = {e["scenario"] for e in expected}
     if len(expected) != 15 or scenarios != set(range(1, 10)):
@@ -120,11 +122,15 @@ def main():
              "PASSING: light mode from an Esplora server: the 15 outputs at the level light mode expects"),
         line(counted and mode_ok("esplora_bare"),
              "BREAKING: Esplora without neighbour scripts: what it cannot see is UNDETERMINED, as with electrs"),
-        line(len(set(tips.values())) == 1, "NEUTRAL: the five readings of the three modes read the same tip"),
+        line(counted and mode_ok("wallet"),
+             "PASSING: light mode from the node's watch-only wallet: the 15 outputs at the level light mode expects"),
+        line(counted and mode_ok("wallet_bare"),
+             "BREAKING: the node's wallet without neighbour scripts: what it cannot see is UNDETERMINED, as with electrs"),
+        line(len(set(tips.values())) == 1, "NEUTRAL: the seven readings of the three modes read the same tip"),
     ]
     if problems or not all(oks):
         sys.exit(1)
-    print(f"PASS DERIVED: {len(expected)} outputs of 9 scenarios: every level as expected in the three modes, light mode from electrs and from Esplora")
+    print(f"PASS DERIVED: {len(expected)} outputs of 9 scenarios: every level as expected in the three modes, light mode from electrs, Esplora and the node's wallet")
 
 
 if __name__ == "__main__":

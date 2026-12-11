@@ -86,10 +86,17 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
   a user who needs that runs the full mode against their own node.
 * **Tables of a chain-wide index.** Each table is checked against the `SHA256SUMS` of its directory
   before any lookup; a record is evidence of exposure, the absence of a record is no evidence.
+* **The node's watch-only wallet.** The wallet mode sends every wallet script to the user's own node
+  and leaves them in a wallet there (no private key: a wallet holding keys is refused). Its
+  history starts at the birthday the user gives: a transaction before it is not seen, which the
+  facts state; a birthday after the node's tip is refused, since Bitcoin Core would not apply it.
+  The node is trusted as in full mode; its Merkle proofs (`gettxoutproof`) are checked against its
+  headers all the same.
 * **Node credentials.** The utxo-set mode reads the node's RPC cookie from the file named on the
   command line, keeps it in memory for the `Authorization` header only, and never writes it to an
-  error, a log or the facts (a test feeds a refused cookie and checks the error). It sends every
-  wallet script to the node, as the light mode does to its server; the facts record it.
+  error, a log or the facts (a test feeds a refused cookie and checks the error); the wallet mode
+  reads it the same way. Both send every wallet script to the node, as the light mode does to its
+  server; the facts record it.
 * **TLS through `curl`.** The kit holds no TLS code. An `https://` Esplora is read by the system's
   `curl`, started without a shell, with `-q` first (no `.curlrc`), `--proto =https`, no redirect,
   a time limit and a size limit, and the address the kit resolved pinned with `--resolve` (the name

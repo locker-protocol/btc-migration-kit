@@ -179,7 +179,7 @@ checking every table against its `SHA256SUMS`, and only for facts read at the ta
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `mode` | string | `light`, `full`, `utxo-set` or `tables`. |
-| `server_kind` | string | `electrum`, `esplora`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables` (at most 256 bytes). |
+| `server_kind` | string | `electrum`, `esplora`, `bitcoin-core-wallet`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables` (at most 256 bytes). |
 | `server` | string | The address asked, or the tables' directory (at most 256 bytes). |
 | `software` | string or null | What the server says it runs (at most 256 bytes); null for an Esplora server, which does not say. |
 | `remote` | boolean | Whether the server is on another machine. The scan then warns that it saw the scripts. |

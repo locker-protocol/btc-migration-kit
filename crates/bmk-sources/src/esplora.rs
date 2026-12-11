@@ -39,7 +39,7 @@ use bmk_core::facts_json::network_name;
 use bmk_inputs::descriptors::ParsedDescriptor;
 use serde_json::{json, Value};
 
-use crate::script_scan::{scan, History, ScriptIndex};
+use crate::script_scan::{branch_proves, scan, History, ScriptIndex};
 use crate::{resolve, Provenance, Reach};
 
 /// Longest answer accepted, in bytes (a page of 25 transactions in JSON, a raw transaction).
@@ -470,7 +470,7 @@ impl ScriptIndex for Esplora {
         Ok(header)
     }
 
-    fn merkle_branch(&mut self, txid: &Txid, height: u32) -> Result<(u64, Vec<[u8; 32]>), String> {
+    fn proves_inclusion(&mut self, txid: &Txid, height: u32, header: &bitcoin::block::Header) -> Result<bool, String> {
         let v = self.get_json(&format!("/tx/{txid}/merkle-proof"))?;
         let at = v.get("block_height").and_then(Value::as_u64).ok_or("merkle-proof: no block_height")?;
         if at != u64::from(height) {
@@ -491,7 +491,7 @@ impl ScriptIndex for Esplora {
                 Ok(b)
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok((pos, branch))
+        Ok(branch_proves(txid, pos, &branch, header))
     }
 }
 

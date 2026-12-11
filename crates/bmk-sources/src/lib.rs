@@ -1,7 +1,7 @@
 //! Chain facts sources for the exposure scanner (lot M1b).
 //!
 //! The scanner itself (`bmk scan`) opens no connection: it reads a `chain-facts/1` document. This
-//! crate writes such documents from five sources, and is the only crate of the kit that opens a
+//! crate writes such documents from six sources, and is the only crate of the kit that opens a
 //! socket (the standard library's, no networking crate) or runs `curl`:
 //!
 //! * [`light`]: a local Electrum server. Indexed by script, so the history is partial; every listed
@@ -10,6 +10,8 @@
 //! * [`esplora`]: an Esplora server (electrs in its Esplora flavour, a mempool backend): the same
 //!   scan as [`light`] ([`script_scan`]), over HTTP; an `https://` address is read by the system's
 //!   `curl`, the kit holding no TLS code.
+//! * [`core_wallet`]: a watch-only wallet of the user's Bitcoin Core, rescanned from a birthday: the
+//!   same scan again, the node answering from its own wallet.
 //! * [`full`]: Bitcoin Core's REST interface. A local index of every block of the best chain
 //!   ([`index`]): complete history, every confirmed spend counted, reorganisations dropped.
 //! * [`utxoset`]: Bitcoin Core's UTXO set (`scantxoutset` over RPC, with the node's cookie): the
@@ -23,6 +25,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod core_wallet;
 pub mod derive;
 pub mod electrum;
 pub mod esplora;
@@ -86,7 +89,8 @@ pub fn network_of_chain(chain: &str) -> Option<Network> {
 pub struct Provenance {
     /// `light`, `full`, `utxo-set` or `tables`.
     pub mode: &'static str,
-    /// The server's kind (`electrum`, `esplora`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables`).
+    /// The server's kind (`electrum`, `esplora`, `bitcoin-core-wallet`, `bitcoin-core-rest`,
+    /// `bitcoin-core-rpc`, `index-tables`).
     pub server_kind: &'static str,
     /// The address asked, or the tables' directory name.
     pub server: String,

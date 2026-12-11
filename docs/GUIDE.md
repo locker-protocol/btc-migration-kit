@@ -48,6 +48,7 @@ what each mode sends, and what you get back.
 | `full` | your Bitcoin Core with `-rest=1` | block requests only: the node is never asked about a script | complete | every level, including `EXPOSED_ON_SPEND` |
 | `light` | an Electrum server (electrs, Fulcrum) | the hash of every script of your wallet, and of its neighbour scripts (other encodings of the same keys; `--no-neighbours` to skip them) | partial | outputs without evidence come out `UNDETERMINED` |
 | `esplora` | an Esplora server (electrs in its Esplora flavour, a mempool instance) | the same as `light`, over HTTP; an `https://` address goes through your system's `curl` | partial | the same as `light` |
+| `wallet` | your Bitcoin Core over RPC: a watch-only wallet it keeps, rescanned from a birthday | every script of your wallet, to your own node, kept in that wallet | partial: nothing before the birthday | the same as `light` |
 | `utxos` | your Bitcoin Core over RPC (`scantxoutset`, with the node's cookie file) | every script of your wallet, to your own node | none | hash-committed outputs come out `UNDETERMINED` |
 | `tables` | the tables of a chain-wide index, on disk | nothing: the files are read locally, after checking their `SHA256SUMS` | adds index records to facts read at the tables' height | evidence where the index holds a record |
 
@@ -78,11 +79,19 @@ Examples:
 bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoin --xpub zpub... --out facts.json
 bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --addresses my-addresses.txt --out facts.json
 bmk-facts esplora --esplora http://127.0.0.1:8999/api --network bitcoin --addresses my-addresses.txt --out facts.json
+bmk-facts wallet --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --birthday 2021-06-01 --out facts.json
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 ```
 
-If you point `light`, `esplora` or `utxos` at a server you do not run, add `--allow-remote`: the
+For `wallet`, give the day the wallet was created, or an earlier one: a transaction before the
+birthday is not seen. The first reading rescans the chain from that day once per batch of scripts
+the scan asks about (each pass takes minutes with `-blockfilterindex=1`, much longer without, and a
+wallet of several descriptors makes tens of them); later readings import only new scripts. The node keeps
+the scripts in its wallet (`bmk-facts-watch` by default, `--wallet NAME` to choose); it holds no
+private key, and you can delete its folder from the node's `wallets` directory.
+
+If you point `light`, `esplora`, `utxos` or `wallet` at a server you do not run, add `--allow-remote`: the
 facts file and the report then say that a remote server saw your wallet's scripts. Prefer a server
 you run: an address list sent to someone else's server tells it which addresses belong together.
 A public Esplora (for example `https://mempool.space/api`) works the same way, with that warning

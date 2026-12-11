@@ -32,7 +32,7 @@ use bmk_inputs::descriptors::ParsedDescriptor;
 use serde_json::{json, Value};
 
 use crate::electrum::{scripthash, wait_tip, Electrum};
-use crate::script_scan::{scan, History, ScriptIndex};
+use crate::script_scan::{branch_proves, scan, History, ScriptIndex};
 use crate::{Provenance, Reach};
 
 pub struct LightOptions {
@@ -83,7 +83,7 @@ impl ScriptIndex for Electrum {
         Electrum::header(self, height)
     }
 
-    fn merkle_branch(&mut self, txid: &Txid, height: u32) -> Result<(u64, Vec<[u8; 32]>), String> {
+    fn proves_inclusion(&mut self, txid: &Txid, height: u32, header: &bitcoin::block::Header) -> Result<bool, String> {
         let v = self.call("blockchain.transaction.get_merkle", json!([txid.to_string(), height]))?;
         let pos = v.get("pos").and_then(Value::as_u64).ok_or("get_merkle: no pos")?;
         let branch = v
@@ -97,7 +97,7 @@ impl ScriptIndex for Electrum {
                 Ok(b)
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok((pos, branch))
+        Ok(branch_proves(txid, pos, &branch, header))
     }
 }
 

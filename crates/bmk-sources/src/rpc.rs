@@ -1,5 +1,6 @@
-//! A minimal JSON-RPC client of Bitcoin Core (HTTP/1.0 POST, cookie authentication), for the one
-//! call the utxo-set mode needs (`scantxoutset`) and the chain it runs.
+//! A minimal JSON-RPC client of Bitcoin Core (HTTP/1.0 POST, cookie authentication), for the
+//! utxo-set mode (`scantxoutset`) and the watch-only wallet mode (wallet calls under
+//! `/wallet/<name>`).
 //!
 //! The cookie is read from the file the user names (Bitcoin Core's `.cookie`, or any file holding
 //! `user:password`), kept in memory only for the `Authorization` header, and never written to an
@@ -67,6 +68,19 @@ impl Rpc {
 
     /// One call; the node's error is returned as its code and message.
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.call_at("/", method, params)
+    }
+
+    /// One call to the wallet `wallet` (`/wallet/<name>`); the name must be letters, digits, `-`
+    /// and `_` ([`valid_wallet_name`]).
+    pub fn call_wallet(&mut self, wallet: &str, method: &str, params: Value) -> Result<Value, String> {
+        if !valid_wallet_name(wallet) {
+            return Err("a wallet name may hold only letters, digits, - and _ (1 to 64)".to_string());
+        }
+        self.call_at(&format!("/wallet/{wallet}"), method, params)
+    }
+
+    fn call_at(&mut self, path: &str, method: &str, params: Value) -> Result<Value, String> {
         let body = json!({"jsonrpc": "1.0", "id": self.calls + 1, "method": method, "params": params}).to_string();
         let mut s = TcpStream::connect_timeout(&self.sock, Duration::from_secs(5))
             .map_err(|e| format!("connect {}: {e}", self.addr))?;
@@ -74,7 +88,7 @@ impl Rpc {
         s.set_write_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
         write!(
             s,
-            "POST / HTTP/1.0\r\nHost: {}\r\nAuthorization: Basic {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST {path} HTTP/1.0\r\nHost: {}\r\nAuthorization: Basic {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             self.addr,
             self.auth,
             body.len()
@@ -104,4 +118,10 @@ impl Rpc {
         }
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
+}
+
+/// Whether `name` is a wallet name the kit uses: 1 to 64 letters, digits, `-` and `_`, so that it
+/// goes into a URL path as it is.
+pub fn valid_wallet_name(name: &str) -> bool {
+    (1..=64).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }

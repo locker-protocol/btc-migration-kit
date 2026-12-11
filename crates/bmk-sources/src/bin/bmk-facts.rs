@@ -4,6 +4,8 @@
 //!                    --out PATH [--gap-limit N] [--no-neighbours] [--wait-tip HASH] [--allow-remote]
 //!   bmk-facts esplora --esplora http(s)://HOST[:PORT][/PREFIX] --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--no-neighbours] [--allow-remote]
+//!   bmk-facts wallet --rpc http://HOST:PORT --rpc-cookie FILE --network N (inputs as above) --birthday DATE
+//!                    --out PATH [--wallet NAME] [--gap-limit N] [--no-neighbours] [--allow-remote]
 //!   bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
@@ -39,12 +41,13 @@ use bmk_inputs::descriptors::{
 use bmk_inputs::xpub::parse_xpub;
 use bmk_sources::tables::{self, lookup_kind, IndexTables};
 use bmk_sources::{
-    electrum, esplora, filter, full, index, light, manifest, network_of_chain, rest, rpc, utxoset, Provenance, Reach,
+    core_wallet, electrum, esplora, filter, full, index, light, manifest, network_of_chain, rest, rpc, utxoset,
+    Provenance, Reach,
 };
 use serde_json::{json, Value};
 
 const USAGE: &str =
-    "usage: bmk-facts light|esplora|full|index-sync|index-tables|filter-build|filter-manifest|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+    "usage: bmk-facts light|esplora|wallet|full|index-sync|index-tables|filter-build|filter-manifest|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -480,6 +483,28 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             }
             let (facts, summary) =
                 esplora::facts_from(&mut es, &parsed, o.network, o.gap_limit, o.neighbours).map_err(source)?;
+            write_json(out, &facts)?;
+            eprintln!("{summary}");
+            Ok(())
+        }
+        "wallet" => {
+            let network = a.network()?;
+            let parsed = wallet(&a, network)?;
+            let birthday = core_wallet::parse_birthday(a.get("birthday")?).map_err(usage)?;
+            let name = a.opt("wallet").unwrap_or(core_wallet::DEFAULT_WALLET).to_string();
+            if !rpc::valid_wallet_name(&name) {
+                return Err(usage("--wallet: letters, digits, - and _ only (1 to 64)"));
+            }
+            let out = a.get("out")?;
+            let node = rpc::Rpc::new(a.get("rpc")?, Path::new(a.get("rpc-cookie")?), a.reach()).map_err(usage)?;
+            let o = core_wallet::WalletOptions {
+                network,
+                wallet: name,
+                birthday,
+                gap_limit: a.gap_limit()?,
+                neighbours: !a.flag("no-neighbours"),
+            };
+            let (facts, summary) = core_wallet::facts(&parsed, node, &o).map_err(source)?;
             write_json(out, &facts)?;
             eprintln!("{summary}");
             Ok(())
