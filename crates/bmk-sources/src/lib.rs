@@ -1,12 +1,15 @@
 //! Chain facts sources for the exposure scanner (lot M1b).
 //!
 //! The scanner itself (`bmk scan`) opens no connection: it reads a `chain-facts/1` document. This
-//! crate writes such documents from four sources, and is the only crate of the kit that opens a
-//! socket (the standard library's, no networking crate):
+//! crate writes such documents from five sources, and is the only crate of the kit that opens a
+//! socket (the standard library's, no networking crate) or runs `curl`:
 //!
 //! * [`light`]: a local Electrum server. Indexed by script, so the history is partial; every listed
 //!   transaction is checked against its block header by a Merkle proof; the neighbour scripts (other
 //!   encodings and wrappers of the same keys and scripts) are asked too.
+//! * [`esplora`]: an Esplora server (electrs in its Esplora flavour, a mempool backend): the same
+//!   scan as [`light`] ([`script_scan`]), over HTTP; an `https://` address is read by the system's
+//!   `curl`, the kit holding no TLS code.
 //! * [`full`]: Bitcoin Core's REST interface. A local index of every block of the best chain
 //!   ([`index`]): complete history, every confirmed spend counted, reorganisations dropped.
 //! * [`utxoset`]: Bitcoin Core's UTXO set (`scantxoutset` over RPC, with the node's cookie): the
@@ -22,6 +25,7 @@
 
 pub mod derive;
 pub mod electrum;
+pub mod esplora;
 pub mod filter;
 pub mod filter_check;
 pub mod full;
@@ -31,6 +35,7 @@ pub mod manifest;
 pub mod merkle;
 pub mod rest;
 pub mod rpc;
+pub mod script_scan;
 pub mod tables;
 pub mod utxoset;
 
@@ -79,9 +84,9 @@ pub fn network_of_chain(chain: &str) -> Option<Network> {
 /// Where the facts come from, as the `provenance` member of a facts document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provenance {
-    /// `light`, `full` or `tables`.
+    /// `light`, `full`, `utxo-set` or `tables`.
     pub mode: &'static str,
-    /// The server's kind (`electrum`, `bitcoin-core-rest`, `index-tables`).
+    /// The server's kind (`electrum`, `esplora`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables`).
     pub server_kind: &'static str,
     /// The address asked, or the tables' directory name.
     pub server: String,

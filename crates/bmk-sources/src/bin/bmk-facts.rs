@@ -2,6 +2,8 @@
 //!
 //!   bmk-facts light  --electrum HOST:PORT --network N (--descriptor D | --descriptor-file F | --xpub K | --addresses F)...
 //!                    --out PATH [--gap-limit N] [--no-neighbours] [--wait-tip HASH] [--allow-remote]
+//!   bmk-facts esplora --esplora http(s)://HOST[:PORT][/PREFIX] --network N (inputs as above) --out PATH
+//!                    [--gap-limit N] [--no-neighbours] [--allow-remote]
 //!   bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
@@ -37,12 +39,12 @@ use bmk_inputs::descriptors::{
 use bmk_inputs::xpub::parse_xpub;
 use bmk_sources::tables::{self, lookup_kind, IndexTables};
 use bmk_sources::{
-    electrum, filter, full, index, light, manifest, network_of_chain, rest, rpc, utxoset, Provenance, Reach,
+    electrum, esplora, filter, full, index, light, manifest, network_of_chain, rest, rpc, utxoset, Provenance, Reach,
 };
 use serde_json::{json, Value};
 
 const USAGE: &str =
-    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|filter-manifest|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+    "usage: bmk-facts light|esplora|full|index-sync|index-tables|filter-build|filter-manifest|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -451,6 +453,34 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             };
             let (facts, summary) = light::facts(&parsed, &o).map_err(source)?;
             write_json(a.get("out")?, &facts)?;
+            eprintln!("{summary}");
+            Ok(())
+        }
+        "esplora" => {
+            let network = a.network()?;
+            let parsed = wallet(&a, network)?;
+            let o = esplora::EsploraOptions {
+                esplora: a.get("esplora")?.to_string(),
+                reach: a.reach(),
+                network,
+                gap_limit: a.gap_limit()?,
+                neighbours: !a.flag("no-neighbours"),
+                transport: None,
+            };
+            let out = a.get("out")?;
+            let mut es = esplora::Esplora::new(&o.esplora, o.reach, o.transport).map_err(usage)?;
+            let remote = bmk_sources::resolve(&es.url().authority(), Reach::AllowRemote)
+                .is_ok_and(|sock| !sock.ip().is_loopback());
+            if remote {
+                eprintln!(
+                    "warning: {} is not on this machine: it will see every script of the wallet, and its \
+                     operator can link them; the facts and the report say so",
+                    es.url()
+                );
+            }
+            let (facts, summary) =
+                esplora::facts_from(&mut es, &parsed, o.network, o.gap_limit, o.neighbours).map_err(source)?;
+            write_json(out, &facts)?;
             eprintln!("{summary}");
             Ok(())
         }

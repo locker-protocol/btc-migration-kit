@@ -179,14 +179,14 @@ checking every table against its `SHA256SUMS`, and only for facts read at the ta
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `mode` | string | `light`, `full`, `utxo-set` or `tables`. |
-| `server_kind` | string | `electrum`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables` (at most 256 bytes). |
+| `server_kind` | string | `electrum`, `esplora`, `bitcoin-core-rest`, `bitcoin-core-rpc`, `index-tables` (at most 256 bytes). |
 | `server` | string | The address asked, or the tables' directory (at most 256 bytes). |
-| `software` | string or null | What the server says it runs (at most 256 bytes). |
+| `software` | string or null | What the server says it runs (at most 256 bytes); null for an Esplora server, which does not say. |
 | `remote` | boolean | Whether the server is on another machine. The scan then warns that it saw the scripts. |
 | `scripts_asked` | integer | Scripts the server was asked about (0 when nothing about the wallet left the machine). |
 | `neighbour_scripts_asked` | integer | Of those, neighbour scripts; not above `scripts_asked`. |
 | `merkle_proofs_checked` | integer | Listed transactions checked against their block header by a Merkle proof. |
-| `unconfirmed_ignored` | integer | History entries left out because they were not confirmed at the tip. |
+| `unconfirmed_ignored` | integer | History entries left out because they were not confirmed at the tip. An Esplora server is asked for its confirmed history only, so it counts only entries above the tip. |
 
 A provenance changes no level.
 

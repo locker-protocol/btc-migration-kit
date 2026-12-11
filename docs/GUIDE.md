@@ -47,6 +47,7 @@ what each mode sends, and what you get back.
 | --- | --- | --- | --- | --- |
 | `full` | your Bitcoin Core with `-rest=1` | block requests only: the node is never asked about a script | complete | every level, including `EXPOSED_ON_SPEND` |
 | `light` | an Electrum server (electrs, Fulcrum) | the hash of every script of your wallet, and of its neighbour scripts (other encodings of the same keys; `--no-neighbours` to skip them) | partial | outputs without evidence come out `UNDETERMINED` |
+| `esplora` | an Esplora server (electrs in its Esplora flavour, a mempool instance) | the same as `light`, over HTTP; an `https://` address goes through your system's `curl` | partial | the same as `light` |
 | `utxos` | your Bitcoin Core over RPC (`scantxoutset`, with the node's cookie file) | every script of your wallet, to your own node | none | hash-committed outputs come out `UNDETERMINED` |
 | `tables` | the tables of a chain-wide index, on disk | nothing: the files are read locally, after checking their `SHA256SUMS` | adds index records to facts read at the tables' height | evidence where the index holds a record |
 
@@ -76,13 +77,18 @@ Examples:
 ```
 bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoin --xpub zpub... --out facts.json
 bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --addresses my-addresses.txt --out facts.json
+bmk-facts esplora --esplora http://127.0.0.1:8999/api --network bitcoin --addresses my-addresses.txt --out facts.json
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 ```
 
-If you point `light` or `utxos` at a server you do not run, add `--allow-remote`: the facts file
-and the report then say that a remote server saw your wallet's scripts. Prefer a server you run:
-an address list sent to someone else's server tells it which addresses belong together.
+If you point `light`, `esplora` or `utxos` at a server you do not run, add `--allow-remote`: the
+facts file and the report then say that a remote server saw your wallet's scripts. Prefer a server
+you run: an address list sent to someone else's server tells it which addresses belong together.
+A public Esplora (for example `https://mempool.space/api`) works the same way, with that warning
+printed; it may also refuse you for load after a few hundred requests (the kit waits and asks again
+four times, then stops and writes nothing). A server can also leave a transaction out: a Merkle
+proof shows that a transaction is in a block, never that no other one is. Only `full` closes that.
 
 The facts format is described in [FACTS-FORMAT.md](FACTS-FORMAT.md).
 

@@ -45,6 +45,17 @@ The fourth row is the case that separates the modes: a common inscription patter
 the receiving key in the reveal's control block, and an address-indexed server shows the
 address as never spent.
 
+Note of 2026-12-11 (lot M2h). The light mode of this POC lists only the transactions that spend
+from each address, not those that fund it. The kit's own light modes (`bmk-facts light` over
+Electrum, `bmk-facts esplora`) list the whole confirmed history, funding transactions included:
+read from mempool.space at block 334782, this address comes out `EXPOSED_AT_REST`
+(`derived_published_key`), from the reveal `233effae...` itself, which pays the address and
+whose control block holds the internal key `2ba966f0...` (HASH160 of `02 || key` is the
+address's program). So the fourth row separates the modes only when the publishing transaction
+is not in the address's history; here it is, and an address-indexed server sees it as soon as the
+funding transactions are read. The checks of `smoke.sh` describe this POC's reader and stay as
+they are.
+
 Light mode: 16 outputs (12 `EXPOSED_AT_REST`, 4 `UNDETERMINED`, none `EXPOSED_ON_SPEND`); both
 servers agreed on the tip and on every address (counts and unspent outputs); mempool.space got
 22 requests (7.2 MB: a busy address's history pages are large), blockstream.info 13.

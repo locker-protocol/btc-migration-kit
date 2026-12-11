@@ -4,6 +4,13 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
                    [--gap-limit N] [--no-neighbours] [--wait-tip HASH] [--allow-remote]
       An Electrum server (electrs, Fulcrum). Partial history: outputs without evidence come out
       UNDETERMINED. Every listed transaction is checked by a Merkle proof against its block header.
+  bmk-facts esplora --esplora http(s)://HOST[:PORT][/PREFIX] --network N INPUTS --out PATH
+                   [--gap-limit N] [--no-neighbours] [--allow-remote]
+      An Esplora server (electrs in its Esplora flavour, a mempool backend: give its API path,
+      for example http://127.0.0.1:8999/api). The same partial history as light, read page by
+      page to the end, each transaction checked by a Merkle proof against its block header. An
+      https:// address is read through the system's curl (the kit holds no TLS code). A public
+      instance needs --allow-remote: it sees every script asked and can link them.
   bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core with -rest=1 (30 or later): a local index of every block of the best chain,

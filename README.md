@@ -190,6 +190,7 @@ Facts from a source you run (lot M1b; inputs as for `bmk scan`):
 ```
 bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoin --xpub zpub... --out facts.json
 bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file wallet.json --out facts.json
+bmk-facts esplora --esplora http://127.0.0.1:3000 --network bitcoin --descriptor-file wallet.json --out facts.json
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
@@ -209,6 +210,17 @@ bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ -
   block header by a Merkle proof; a 64-byte transaction is refused; the server's genesis block
   must be the network's; the neighbour scripts (other encodings and wrappers of the same keys and
   scripts) are asked too (`--no-neighbours` to skip them). Unconfirmed history is never a fact.
+* `esplora`: the same light mode from an Esplora server (electrs in its Esplora flavour, the backend
+  of a mempool instance: give its API path, such as `http://127.0.0.1:8999/api`). Each script is
+  asked by its script hash, so no address is formed; its confirmed history is read page by page
+  until a page comes back empty; every listed transaction is fetched raw, checked against its
+  txid and against its block header by a Merkle proof (`/tx/<txid>/merkle-proof`, the header read
+  by height and checked against its hash); the tip is read again at the end. An `http://` address
+  is read with the standard library's sockets; the kit holds no TLS code, so an `https://` address
+  is read by the system's `curl` (run without a shell, `-q` so that no `.curlrc` applies, no
+  redirect, every answer bounded, the address the kit checked pinned with `--resolve`). A public
+  instance needs `--allow-remote`: it sees every script asked, and its operator can link them. On
+  the regtest scenarios, its facts are those electrs gives, byte for byte in what they list.
 * `utxos`: Bitcoin Core's UTXO set (`scantxoutset` over RPC, with the node's cookie file, which is
   read only for the request header and never shown). The unspent outputs at the node's tip, in
   one pass over the UTXO set per batch of scripts, without an index; no history, so hash-committed
@@ -386,8 +398,9 @@ workspace.
 * `crates/bmk-plan`, `crates/bmk-psbt`, `crates/bmk-transport`, `crates/bmk-finalize`: the
   migration of milestone 2 (the plan and the check after it, PSBT versions, files and QR codes,
   signatures and the checks before broadcast). No I/O.
-* `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Bitcoin Core REST, index
-  tables); the only crate with sockets.
+* `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Esplora, Bitcoin Core
+  REST and RPC, index tables); the only crate with sockets, and the only one that runs `curl` (for
+  an `https://` Esplora).
 * `crates/bmk-wasm` and `wasm/`: the classification core (bmk-core, bmk-inputs, bmk-scan) as a
   WebAssembly module for a browser page: an address list scanned against a facts document, the
   report byte for byte the one `bmk scan` writes. `node wasm/build.mjs` checks the pinned tools
@@ -399,7 +412,8 @@ workspace.
   compares byte for byte; `node --test wasm/module.test.mjs` holds the module to `bmk scan`. The
   crate is a member of the workspace on purpose: built by a path from outside it, the module would
   change with the folder it is built in.
-* `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers, and the
+* `regtest/`: the scenarios of the study played on Bitcoin Core, electrs and an Esplora server in
+  containers, and the
   comparison of `index-tables` with btc-exposure-index's scanner on the same chain.
 * `web/`: the address-check page, a static page that runs the WebAssembly module in the browser
   (see "The address-check page" above).

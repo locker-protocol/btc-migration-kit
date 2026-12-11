@@ -1,7 +1,8 @@
-//! No network access in this version, proven two ways, five test classes:
-//! no networking crate in `Cargo.lock`; and in the sources, no socket API and
-//! no way to run another program (such as `curl` or `bitcoin-cli`) in any
-//! crate, and no I/O at all in the three library crates.
+//! No network access but the sources crate's, proven two ways, five test classes: no networking crate
+//! in `Cargo.lock`; and in the sources, no socket API and no way to run another program (such as
+//! `curl` or `bitcoin-cli`) in any crate but `bmk-sources`, and no I/O at all in the library crates.
+//! `bmk-sources` opens sockets with the standard library, and runs one program, `curl`, from one
+//! file, for an `https://` Esplora: the kit holds no TLS code.
 
 use std::path::{Path, PathBuf};
 
@@ -103,10 +104,25 @@ const SOCKET_AND_PROCESS_APIS: &[&str] = &[
 ];
 /// The one process API allowed, in the command line: its exit code.
 const ALLOWED: &[&str] = &["std::process::ExitCode"];
-/// Banned in the three library crates, which perform no I/O.
+/// Banned in the library crates, which perform no I/O.
 const IO_APIS: &[&str] = &["std::fs", "std::io", "std::env", "std::process", "std::net", "File::"];
 
-const LIBRARIES: [&str; 3] = ["bmk-core", "bmk-inputs", "bmk-scan"];
+const LIBRARIES: [&str; 8] =
+    ["bmk-core", "bmk-inputs", "bmk-scan", "bmk-plan", "bmk-psbt", "bmk-transport", "bmk-finalize", "bmk-wasm"];
+/// Every crate of the workspace but `bmk-sources`: the libraries and the command line.
+const NO_NETWORK: [&str; 9] = [
+    "bmk-core",
+    "bmk-inputs",
+    "bmk-scan",
+    "bmk-plan",
+    "bmk-psbt",
+    "bmk-transport",
+    "bmk-finalize",
+    "bmk-wasm",
+    "bmk-cli",
+];
+/// The one file of `bmk-sources` allowed to run a program, and the one program it runs.
+const CURL_FILE: &str = "esplora.rs";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -295,7 +311,7 @@ fn derived_package_count_agrees_and_sources_use_no_banned_api() {
     let headers = lock.lines().filter(|l| l.trim() == "[[package]]").count();
     assert_eq!(lock_packages(&lock).len(), headers);
     let mut count = 0;
-    for krate in ["bmk-core", "bmk-inputs", "bmk-scan", "bmk-cli"] {
+    for krate in NO_NETWORK {
         for (file, text) in sources_of(krate) {
             count += 1;
             let found = banned_uses(&text);
@@ -307,6 +323,37 @@ fn derived_package_count_agrees_and_sources_use_no_banned_api() {
         }
     }
     assert!(count >= 15, "sources not found");
+    // Every crate of the workspace is either checked here or is bmk-sources.
+    let mut crates: Vec<String> = std::fs::read_dir(workspace_root().join("crates"))
+        .expect("crates")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    crates.sort();
+    let mut known: Vec<String> = NO_NETWORK.iter().map(|s| s.to_string()).collect();
+    known.push("bmk-sources".to_string());
+    known.sort();
+    assert_eq!(crates, known, "a crate is missing from this test");
+}
+
+#[test]
+fn derived_the_sources_crate_runs_one_program_curl_from_one_file() {
+    let mut runs = Vec::new();
+    for (file, text) in sources_of("bmk-sources") {
+        let found: Vec<&str> =
+            banned_uses(&text).into_iter().filter(|api| api.contains("process") || api.contains("Command")).collect();
+        if !found.is_empty() {
+            runs.push((file.file_name().expect("name").to_string_lossy().into_owned(), text));
+        }
+    }
+    assert_eq!(runs.len(), 1, "files that run a program: {:?}", runs.iter().map(|r| &r.0).collect::<Vec<_>>());
+    let (name, text) = &runs[0];
+    assert_eq!(name, CURL_FILE);
+    assert_eq!(text.matches("Command::new(").count(), 1, "one program");
+    assert!(text.contains("Command::new(\"curl\")"), "and that program is curl");
+    assert!(!text.contains(".arg(\"sh\")") && !text.contains("\"/bin/sh\""), "never through a shell");
+    // -q first, so that no .curlrc applies; no redirect is followed.
+    assert!(text.contains("[\"-q\", "), "curl runs with -q first");
+    assert!(text.contains("\"--max-redirs\", \"0\""), "curl follows no redirect");
 }
 
 #[test]

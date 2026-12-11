@@ -28,8 +28,8 @@ key, signs nothing, opens no network connection and runs no other program.
 | Wrong or partial chain facts (a source hides a spend, a published key or a revealed script) | Levels lower than the truth | Fail-closed rule: without `history: complete`, hash-committed outputs with no positive evidence are `UNDETERMINED`. `complete` also asserts that every confirmed spend of the scanned P2PKH, P2WPKH, P2SH and P2WSH scripts is counted, and the spends of listed transactions are counted whether or not they published a key. Every raw transaction's id is recomputed; heights above the tip, entries listed twice, malformed entries, and listed transactions that contradict the unspent outputs, each other or the per-script counts refuse the whole file, with the location. The report carries the facts file's SHA-256 and tip. | The tool cannot verify offline that transactions are confirmed, in the best chain, or that a `complete` claim is true. A Merkle proof shows a transaction exists, never that another does not. Since M1b, `bmk-facts` writes facts from the user's own node (full mode) and adds the records of a chain-wide index (tables); cross-checking two sources is a later lot. |
 | Hostile input files (descriptors, address lists, facts, signed messages) | Crash, memory exhaustion, endless run, wrong parse | Strict parsers: unknown or repeated JSON members refused, nesting limited by `serde_json`, file sizes capped (facts 256 MiB, lists 64 MiB, messages 1 MiB), transactions decoded by rust-bitcoin with its allocation limits. The gap limit is capped at 100,000; derivation stops at the last unhardened index with a warning; only scripts holding unspent outputs are kept in memory. Randomized tests run the script decoder and classifier on tens of thousands of generated scripts. | A facts file that marks ever further scripts as used makes a ranged descriptor derive that far, up to the last unhardened index: a long run, not a wrong level. Coverage-guided fuzzing: the targets of the facts parser, the input parsers (Coldcard files included) and the classifier ran 20 minutes each under AddressSanitizer on 2026-12-10 (39.1, 14.7 and 22.8 million inputs), with no crash; longer and continuous runs are a later lot. |
 | A secret pasted by mistake (private key material, a recovery phrase) | Secret written to a terminal, a log or a report | Extended private keys and WIF keys are detected before parsing and refused, anywhere in an input; so is what looks like a recovery phrase (12 or more words of 3 to 8 letters in a row) where a descriptor, an extended key, an address or a signature is expected. Error messages are fixed texts with at most a position; no parser's own message is shown, since it may quote the input; facts errors name a location, never a value. A command line that cannot be read is shown back only when no argument looks like a secret; a path that does is not shown. | Detection is by form: a phrase of fewer than 12 words, or in a script other than ASCII letters, is not named as a secret, but it is not repeated either. Comment lines and the text of a signed message are prose and are not checked for a phrase. |
-| Supply chain (a dependency or a binary is altered) | Anything | `Cargo.lock` pins 44 packages, all listed in it; a test fails if a networking crate enters it, another if a source file uses a socket API or runs another program, or if a library crate performs I/O. No build script of ours. | `cargo-deny` and `cargo-vet`, reproducible builds, signed releases by several maintainers (later milestones). |
-| Network observer | Linking the user's addresses | No network access at all. | When live sources arrive: local sources first, explicit warning for any remote source. |
+| Supply chain (a dependency or a binary is altered) | Anything | `Cargo.lock` pins 99 packages (with those of the WebAssembly module and of milestone 2), all listed in it; a test fails if a networking crate enters it, another if a source file outside `bmk-sources` uses a socket API or runs another program, if `bmk-sources` runs any program but `curl` or from any file but its Esplora source, or if a library crate performs I/O. No build script of ours. | `cargo-deny` runs in the CI (licences, advisories, the banned networking crates), and the WebAssembly module is rebuilt there and compared byte for byte; `cargo-vet`, reproducible builds of the command-line tools and signed releases by several maintainers are later milestones. |
+| Network observer | Linking the user's addresses | The scanner (`bmk`) opens no connection. `bmk-facts` connects only to the server named, only on this machine unless `--allow-remote` is given; a remote server is then recorded in the facts, the report warns, and the Esplora source prints a warning before it starts. | A remote server, or an observer of plain `http://` traffic, sees every script asked. Tor or another proxy is the user's choice: `curl` honours its proxy variables for an `https://` Esplora, but the kit resolves the name once itself, to check whether the server is on this machine. |
 | Misreading the report | False assurance | `EXPOSED_ON_SPEND` is described as "no exposure found on chain"; a fixed notice says what levels do not cover; no score; `NOT_EXPOSED` is never assigned; attributes never change a level. Tests check that the tool's prose carries no word of assurance. | `bmk report-pdf` (M1c) renders the report as a PDF after checking its digest, with the same levels and notice; user documentation is a later lot. |
 | Consensus changes (soft fork, BIP 360 activation, post-quantum leaf versions) | Levels that no longer match the rules in force | The rules implemented are stated (BIP 362 0.8.1, BIP 360 0.13.0); the P2MR pre-activation flag is reported; reports carry the tool and standard versions. | Re-release when the rules change; BIP 362 itself notes that an older implementation can report `EXPOSED_AT_REST` where newer rules give another level. |
 
@@ -38,7 +38,7 @@ key, signs nothing, opens no network connection and runs no other program.
 * The facts file: that its transactions are confirmed in the best chain up to the stated tip, that
   its unspent outputs are unspent there, and that `history: complete` is true.
 * Its libraries: `bitcoin` (rust-bitcoin) and the libsecp256k1 C library it wraps, `miniscript`,
-  `serde_json`, `clap`.
+  `serde_json`, `clap`; for an `https://` Esplora, the system's `curl` and its TLS library.
 * The operating system, the file system and the Rust toolchain that built it.
 
 ## What the tool never does
@@ -46,7 +46,8 @@ key, signs nothing, opens no network connection and runs no other program.
 * Receive, derive, store or print a private key, an extended private key or a recovery phrase.
 * Sign anything.
 * Open a network connection from the scanner (`bmk`), send telemetry, or run another program.
-  `bmk-facts` connects to the one server the user names (see below).
+  `bmk-facts` connects to the one server the user names (see below), and runs one program, `curl`,
+  only for an `https://` Esplora.
 * Use unconfirmed transactions, stale blocks or the mempool for a level.
 * Write any file other than the paths the user gives (`--out`; `bmk-facts` also keeps its index in
   `--index-dir`).
@@ -67,14 +68,19 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
 
 ## Sources of facts (`bmk-facts`)
 
-* **Privacy.** An Electrum server learns every script it is asked about, neighbour scripts included,
-  and can link them into one wallet. `bmk-facts` connects only to the address given, and only to a
+* **Privacy.** An Electrum or Esplora server learns every script it is asked about, neighbour scripts
+  included, and can link them into one wallet. `bmk-facts` connects only to the address given, and only to a
   loopback address unless `--allow-remote` is given; the facts then record that a remote server
   saw the scripts, and the report warns. Full mode asks the node about no script: it reads whole
   blocks. The utxo-set mode asks the node about every wallet script (`scantxoutset`).
 * **Integrity.** A light-mode server could invent or hide history. Every transaction it lists is
   checked against the header of its block by a Merkle proof, a 64-byte transaction (which a proof
   cannot tell from an inner node) is refused, and the server's genesis block must be the network's.
+  The Esplora source does the same: each transaction fetched raw and checked against its txid, then
+  against the header the server gives for its height (a header checked against its own hash), the
+  height of the history and of the proof compared, and the tip read again at the end. A history is
+  read page by page until an empty page, never cut at a page size; a page that repeats a
+  transaction fails the reading.
   Hidden history cannot be detected by a script-indexed source: that is why its facts are partial
   and give `UNDETERMINED`, never `EXPOSED_ON_SPEND`. Headers are not checked against proof of work;
   a user who needs that runs the full mode against their own node.
@@ -84,7 +90,17 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
   command line, keeps it in memory for the `Authorization` header only, and never writes it to an
   error, a log or the facts (a test feeds a refused cookie and checks the error). It sends every
   wallet script to the node, as the light mode does to its server; the facts record it.
-* **Bounds.** A reply longer than 64 MiB (Electrum line, REST or RPC answer) is refused.
+* **TLS through `curl`.** The kit holds no TLS code. An `https://` Esplora is read by the system's
+  `curl`, started without a shell, with `-q` first (no `.curlrc`), `--proto =https`, no redirect,
+  a time limit and a size limit, and the address the kit resolved pinned with `--resolve` (the name
+  is not resolved a second time). Certificates are checked by `curl` against the system's
+  authorities. The kit trusts that `curl`: a replaced `curl` on the user's machine sees what it
+  carries, as any program of that machine could.
+* **Load.** A server that answers HTTP 429 or 503 is asked again four times, waiting 1, 2, 4 and 8
+  seconds; then the reading fails and nothing is written.
+* **Bounds.** A reply longer than 64 MiB (Electrum line, REST, RPC or Esplora answer) is refused; a
+  script with more than 100,000 transactions in its history fails an Esplora reading (full mode
+  reads it).
 
 ## Open items
 

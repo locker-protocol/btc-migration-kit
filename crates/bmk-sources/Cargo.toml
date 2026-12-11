@@ -1,6 +1,6 @@
 [package]
 name = "bmk-sources"
-description = "Chain facts sources for the exposure scanner: a local Electrum server (light mode), Bitcoin Core's REST interface (full mode, a local index of the whole chain), and the tables of a chain-wide index of published keys. Uses the standard library's sockets only, towards the addresses given; loopback only unless told otherwise."
+description = "Chain facts sources for the exposure scanner: a local Electrum server or an Esplora server (light mode), Bitcoin Core's REST interface (full mode, a local index of the whole chain), and the tables of a chain-wide index of published keys. Uses the standard library's sockets only (and the system's curl for an https:// Esplora), towards the addresses given; loopback only unless told otherwise."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
