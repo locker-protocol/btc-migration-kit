@@ -1,6 +1,6 @@
 // Draws web/og.png, the 1200 by 630 picture that a link to the page shows on a social network or in
-// a chat, and web/touch-icon.png, the 180 by 180 mark a phone puts on its home screen (the logo's
-// square without its rounded corners, which the phone draws itself). The picture It holds no sentence, so that one picture serves the 16 languages: the kit's mark and name,
+// a chat, and web/touch-icon.png, the 180 by 180 mark a phone puts on its home screen (the logo on
+// the page's dark ground, square: the phone rounds the corners itself). The picture It holds no sentence, so that one picture serves the 16 languages: the kit's mark and name,
 // the three levels the page gives, each beside the start of an address type and no real address
 // (a real one beside a level would say something of it), the three steps, and BIP 362.
 //
@@ -80,12 +80,10 @@ ${rows.map(([name, tone, start, bars]) => `  <div class="row ${tone}"><span clas
 `;
 
 const touch = `<!doctype html>
-<html><head><meta charset="utf-8"><style>* { margin: 0; } html, body { width: 180px; height: 180px; overflow: hidden; }</style></head>
-<body>${readFileSync(join(WEB, 'logo.svg'), 'utf8')
-  .replace('width="64" height="64"', 'width="180" height="180" style="display:block"')
-  .replace('<rect x="2" y="2" width="60" height="60" rx="16"', '<rect x="0" y="0" width="64" height="64"')}</body></html>
+<html><head><meta charset="utf-8"><style>* { margin: 0; } html, body { width: 180px; height: 180px; overflow: hidden; background: #0a0d14; display: grid; place-items: center; }</style></head>
+<body>${readFileSync(join(WEB, 'logo.svg'), 'utf8').replace('width="64" height="64"', 'width="140" height="140" style="display:block"')}</body></html>
 `;
-if (!touch.includes('width="64" height="64" fill=')) throw new Error('og: logo.svg changed, the touch icon cannot be drawn from it');
+if (!touch.includes('width="140" height="140"')) throw new Error('og: logo.svg changed, the touch icon cannot be drawn from it');
 
 const dir = mkdtempSync(join(tmpdir(), 'bmk-og-'));
 function draw(name, markup, width, height) {

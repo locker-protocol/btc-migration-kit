@@ -3,6 +3,7 @@
 //
 //   PASSANT  the module loads after its SHA-256 is checked; the three steps run with the example
 //            addresses on this computer: the Taproot key is visible, the two others need the chain;
+//            in every language the address field is on the first screen of a laptop and a phone;
 //   CASSANT  a request to an origin the CSP does not list is refused by the browser;
 //   NEUTRE   the check on this computer sends no request beyond the site's own files;
 //   INVERSE  a private key typed as an address is refused, and the page does not repeat it; in
@@ -199,11 +200,20 @@ check('INVERSE: a private key is refused and not repeated', !text.includes(WIF) 
 // step one it is no wider than a desktop window or a phone.
 const wide = [];
 const wrongDir = [];
+const low = [];
 for (const lang of LANGUAGES) {
   await viewport(1280);
   const ok = await open(lang === 'en' ? 'index.html' : `${lang}/index.html`);
   if (!ok) wrongDir.push(`${lang}: module`);
   if ((await evaluate(`document.documentElement.dir`)) !== (RTL.has(lang) ? 'rtl' : 'ltr')) wrongDir.push(lang);
+  // The address field is whole on the first screen of a laptop and of a phone: no scrolling to paste.
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    await sleep(200);
+    const bottom = await evaluate(`(() => { window.scrollTo(0, 0); const r = document.querySelector('.field').getBoundingClientRect(); return r.top >= 0 ? Math.ceil(r.bottom) : 1e9; })()`);
+    if (bottom > height) low.push(`${lang}@${width}x${height}: field ends at ${bottom}`);
+  }
+  await viewport(1280);
   await example();
   await sleep(150);
   for (const width of [1280, 390]) {
@@ -217,6 +227,7 @@ for (const lang of LANGUAGES) {
 }
 check('INVERSE: in the sixteen languages the module loads, Arabic and Hebrew right to left, the others left to right', wrongDir.length === 0, wrongDir.join(' '));
 check('DÉRIVÉ: no page is wider than a desktop window or a phone, and its header holds on one line, in any language', wide.length === 0, wide.join(' '));
+check('PASSANT: in every language the address field is on the first screen of a laptop (1280 by 800) and of a phone', low.length === 0, low.join(' '));
 const consoleAfter = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
 check('DÉRIVÉ: the pages write nothing to the console', consoleCalls.length === 0 && consoleAfter.length === consoleCalls.length,
   consoleAfter.map((e) => JSON.stringify(e.params).slice(0, 200)).join(' '));

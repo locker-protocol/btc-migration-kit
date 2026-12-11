@@ -90,6 +90,7 @@ function add(lines) {
 }
 
 function stepsBar() {
+  document.getElementById('steps-bar').dataset.at = String(state.step);
   for (const b of document.querySelectorAll('#steps-bar button')) {
     const n = Number(b.dataset.step);
     const li = b.parentElement;

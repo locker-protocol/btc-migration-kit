@@ -34,7 +34,7 @@
 <a class="skip" href="#check">{{t:header.skip}}</a>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="{{home}}"><img src="{{root}}logo.svg" alt="" width="36" height="36"><span class="wordmark">BTC MIGRATION <span>KIT</span></span></a>
+    <a class="logo" href="{{home}}"><img src="{{root}}logo.svg" alt="" width="40" height="40"><span class="wordmark">BTC MIGRATION <span>KIT</span></span></a>
     <details class="langs">
       <summary aria-label="{{t:header.language}}">{{icon:languages:16}} <span class="lang-name">{{t:lang_name}}</span><span class="lang-code">{{lang_code}}</span></summary>
       <ul>{{langs_menu}}</ul>
@@ -45,21 +45,16 @@
 <main>
   <section class="hero">
     <div class="wrap">
-      <p class="eyebrow">{{t:hero.eyebrow}}</p>
+      <p class="eyebrow pill"><span class="coin">{{icon:bitcoin:14}}</span>{{t:hero.eyebrow}}</p>
       <h1><span>{{t:hero.title_1}}</span><span>{{t:hero.title_2}}</span></h1>
       <p class="sub">{{t:hero.sub}}</p>
-      <ul class="facts">
-        <li><span class="fi">{{icon:monitor:18}}</span><div><b>{{t:hero.fact_1_title}}</b><span>{{t:hero.fact_1_text}}</span></div></li>
-        <li><span class="fi">{{icon:cloud-off:18}}</span><div><b>{{t:hero.fact_2_title}}</b><span>{{t:hero.fact_2_text}}</span></div></li>
-        <li><span class="fi">{{icon:code-xml:18}}</span><div><b>{{t:hero.fact_3_title}}</b><span>{{t:hero.fact_3_text}}</span></div></li>
-      </ul>
     </div>
   </section>
 
   <section class="tool" id="check" aria-labelledby="wizard-title">
     <div class="wrap">
       <div class="wizard">
-        <ol class="steps-bar" id="steps-bar">
+        <ol class="steps-bar" id="steps-bar" data-at="1">
           <li class="on"><button type="button" disabled data-step="1"><span class="dot">1</span><span class="step-name">{{t:wizard.step_1}}</span></button></li>
           <li><button type="button" disabled data-step="2"><span class="dot">2</span><span class="step-name">{{t:wizard.step_2}}</span></button></li>
           <li><button type="button" disabled data-step="3"><span class="dot">3</span><span class="step-name">{{t:wizard.step_3}}</span></button></li>
@@ -73,6 +68,11 @@
         </div>
         <p class="integrity" id="integrity" data-state="loading">{{icon:loader:14}} {{t:wizard.module_loading}}</p>
       </div>
+      <ul class="facts">
+        <li><span class="fi">{{icon:monitor:18}}</span><div><b>{{t:hero.fact_1_title}}</b><span>{{t:hero.fact_1_text}}</span></div></li>
+        <li><span class="fi">{{icon:cloud-off:18}}</span><div><b>{{t:hero.fact_2_title}}</b><span>{{t:hero.fact_2_text}}</span></div></li>
+        <li><span class="fi">{{icon:code-xml:18}}</span><div><b>{{t:hero.fact_3_title}}</b><span>{{t:hero.fact_3_text}}</span></div></li>
+      </ul>
     </div>
   </section>
 
