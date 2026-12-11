@@ -40,7 +40,8 @@ Coldcard export, the PDF report and the differential bench (M1c).
 ## The address-check page
 
 `web/` holds a static page for a person without the command line: paste addresses, and the kit's
-WebAssembly module classifies them in the browser.
+WebAssembly module classifies them in the browser, in three steps (the addresses, the check, the
+results).
 
 * **On this computer**, by default: only the addresses are read. An address that shows its key
   (P2PK, Taproot) is `EXPOSED_AT_REST` at once; for the others the page says that only the chain
@@ -50,10 +51,21 @@ WebAssembly module classifies them in the browser.
   outputs and a few transactions at one tip, writes `chain-facts/1` facts (`history: partial`)
   and the module classifies them as `bmk scan` would; the facts and the report can be downloaded.
 
-Its Content-Security-Policy opens the page's own files and those two servers only. `node web/build.mjs`
-writes `web/dist/` (the page and the module from `wasm/pkg/`, with a manifest of SHA-256), the same
-bytes from the same sources; `node --test web/page.test.mjs` holds it to the module; `web/smoke.mjs`
-drives it in a headless Chrome on the developer's machine (`CHROME_BIN=...`).
+The page exists in 16 languages, written by hand in `web/i18n/<lang>.json` (English is the
+reference; Arabic and Hebrew run right to left); `node web/i18n/check.mjs` holds every language to
+the English keys, placeholders and plural forms, and to the repository's typography rules.
+`node web/build.mjs` writes `web/dist/` from `web/template.html`: one finished HTML page per
+language (English at the root, the others under `/<lang>/`), each with its canonical address, the
+alternates of the 15 others, structured data and its texts, so that the page reads without
+running anything; then the module from `wasm/pkg/` (its SHA-256 is checked by the page before it
+runs), a sitemap, `robots.txt`, the picture a shared link shows and the icon a phone keeps (both
+drawn by `web/og.mjs` and committed), and a manifest of SHA-256. The same sources give the same
+bytes. Its
+Content-Security-Policy opens the page's own files and the two servers only; the fonts (Inter,
+SIL Open Font License) and the icons (Lucide, ISC) are files of the page, nothing is fetched from
+elsewhere. `node --test web/page.test.mjs` holds the 16 pages to the module and to each other;
+`web/smoke.mjs` drives them in a headless Chrome on the developer's machine (`CHROME_BIN=...`;
+`SMOKE_SHOTS=<dir>` keeps screenshots, `SMOKE_LIVE=1` adds one reading from mempool.space).
 
 ## What it does not do
 
@@ -327,7 +339,7 @@ workspace.
 * `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers, and the
   comparison of `index-tables` with btc-exposure-index's scanner on the same chain.
 * `web/`: the address-check page, a static page that runs the WebAssembly module in the browser
-  (see "The address-check page" below).
+  (see "The address-check page" above).
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).
 * `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),

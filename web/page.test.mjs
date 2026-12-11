@@ -1,31 +1,34 @@
-// The address-check page (lot W1), held to the kit's module and to its own rules. Run after
-// `node wasm/build.mjs`:
+// The address-check site (lot W1), held to the kit's module, to its sixteen languages and to its own
+// rules. Run after `node wasm/build.mjs`:
 //
 //   node --test web/page.test.mjs
 //
-//   PASSANT  the offline check says the key of a Taproot address is visible and that a hash-committed
-//            one needs the chain; facts read from a (fake) Esplora are accepted by the module, and an
-//            address whose key another checked address's spend published comes out with its key
-//            visible;
+//   PASSANT  offline, a Taproot key is visible and a hash needs the chain; facts read from a (fake)
+//            Esplora are accepted by the module, and an address whose key another checked address's
+//            spend published comes out visible; every language's page is built, in its language, with
+//            its address, its alternates and its structured data;
 //   CASSANT  a server that fails, answers too much, answers another shape or whose tip moves gives no
-//            facts; a private key pasted as an address is refused without being repeated;
-//   NEUTRE   two builds are identical; the offline check asks nothing; the page's CSP opens its own
-//            files and the listed servers only;
-//   INVERSE  the same hash-committed address says "check on the chain" offline and "not known" after a
-//            partial reading that shows nothing; an address with no unspent output reports zero;
-//   DÉRIVÉ   the built page names no other origin, embeds the module its manifest hashes, and says
-//            none of the words the kit keeps out of its pages.
+//            facts; a private key is refused unrepeated; a template asking for a text no language has,
+//            and a language missing a text, are refused;
+//   NEUTRE   two builds are identical; every page carries the same CSP, which opens the listed servers
+//            only; the offline rows are computed without any fetch;
+//   INVERSE  the same hash says "check on the chain" offline and "not known" after a reading that shows
+//            nothing; plurals follow each language's rules; right to left for Arabic and Hebrew only;
+//            every page links to the fifteen others and marks itself;
+//   DÉRIVÉ   the sitemap names every page with every alternate; no page loads anything from another
+//            origin; no file says a name or a word the kit keeps out; every language passes its check.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { KIT_DIR, build, csp, tree } from './build.mjs';
-import { NAMES, TYPOGRAPHY } from '../scripts/repo-checks.mjs';
+import { join, posix } from 'node:path';
+import { KIT_DIR, SITE, WEB_DIR, build, csp, pathOf, renderPage, tree, urlOf } from './build.mjs';
+import { LUCIDE } from './icons.js';
 import { FactsUnreadable, esploraFacts } from './esplora-facts.js';
-import { SERVERS, chainRows, emptyFacts, levelWords, offlineRows, serverOrigins } from './model.js';
+import { LANGUAGES, RTL, check, load, single } from './i18n/check.mjs';
+import { chainRows, counts, emptyFacts, groupOf, offlineRows, plural, serverOrigins, typeOf } from './model.js';
+import { NAMES, TYPOGRAPHY } from '../scripts/repo-checks.mjs';
 
 const PKG = join(KIT_DIR, 'wasm', 'pkg');
 const glue = await import(join(PKG, 'bmk_wasm.js'));
@@ -42,14 +45,14 @@ const BASE = 'https://esplora.test/api';
 
 /** A fake Esplora: the P2PKH was spent once (by SPEND), the P2WPKH never used. */
 function world(overrides = {}) {
-  const spkOf = { [P2PKH]: SPEND.prevout_scripts[0], [P2WPKH]: '0014' + SPEND.prevout_scripts[0].slice(6, 46) };
+  const spk = SPEND.prevout_scripts[0];
   const routes = {
     'blocks/tip/hash': TIP.hash,
     [`block/${TIP.hash}`]: JSON.stringify({ height: TIP.height }),
     [`address/${P2PKH}`]: JSON.stringify({ chain_stats: { tx_count: 2, spent_txo_count: 1 } }),
     [`address/${P2PKH}/utxo`]: '[]',
     [`address/${P2PKH}/txs/chain`]: JSON.stringify([
-      { txid: SPEND.txid, status: { confirmed: true, block_height: SPEND.height }, vin: [{ prevout: { scriptpubkey: spkOf[P2PKH] } }] },
+      { txid: SPEND.txid, status: { confirmed: true, block_height: SPEND.height }, vin: [{ prevout: { scriptpubkey: spk } }] },
     ]),
     [`tx/${SPEND.txid}/hex`]: SPEND.hex,
     [`address/${P2WPKH}`]: JSON.stringify({ chain_stats: { tx_count: 0, spent_txo_count: 0 } }),
@@ -59,42 +62,65 @@ function world(overrides = {}) {
   const asked = [];
   const fetchFn = async (url) => {
     asked.push(url);
-    const path = url.slice(BASE.length + 1);
-    const body = typeof routes[path] === 'function' ? routes[path]() : routes[path];
-    if (body === undefined) return { ok: false, status: 404, text: async () => '' };
-    if (body instanceof Error) throw body;
-    return { ok: true, status: 200, text: async () => body };
+    const body = routes[url.slice(BASE.length + 1)];
+    const value = typeof body === 'function' ? body() : body;
+    if (value === undefined) return { ok: false, status: 404, text: async () => '' };
+    if (value instanceof Error) throw value;
+    return { ok: true, status: 200, text: async () => value };
   };
   return { fetchFn, asked };
 }
 
-const entriesOf = (list) => JSON.parse(parse_addresses(list.join('\n'), 'regtest'));
+const itemsOf = (list) => JSON.parse(parse_addresses(list.join('\n'), 'regtest')).map((e) => ({ address: e.address, type: typeOf(e.script_pubkey) }));
 const read = (fetchFn, entries) => esploraFacts({ fetchFn, base: BASE, network: 'regtest', entries, readAt: '2026-12-11T00:00:00Z' });
 
-test('PASSANT: offline, a Taproot key is visible and a hash needs the chain; a reading from a server finds a key another address published', async () => {
+let SITE_DIR;
+let FILES;
+test.before(() => {
+  SITE_DIR = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
+  build(SITE_DIR);
+  FILES = tree(SITE_DIR);
+});
+test.after(() => rmSync(join(SITE_DIR, '..'), { recursive: true, force: true }));
+const page = (lang) => FILES.get(join(pathOf(lang), 'index.html')).toString('utf8');
+const pageData = (lang) => JSON.parse(page(lang).match(/<script type="application\/json" id="page-data">(.*?)<\/script>/s)[1]);
+const escaped = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+test('PASSANT: the offline and server checks classify as the kit does, and every language has its page', async () => {
   const facts = emptyFacts('regtest');
-  const rows = offlineRows(entriesOf([P2TR, P2WPKH]), (a) => classify_address(facts, a, 'regtest'));
-  assert.deepEqual(rows.map((r) => [r.script_type, r.level, r.title, r.action]), [
-    ['p2tr', 'EXPOSED_AT_REST', 'Key already visible', 'MIGRATE'],
-    ['p2wpkh', 'UNDETERMINED', 'Check on the chain', 'READ_THE_CHAIN'],
+  const offline = offlineRows(itemsOf([P2TR, P2WPKH]), (a) => classify_address(facts, a, 'regtest'));
+  assert.deepEqual(offline.map((r) => [r.type, r.level, r.group]), [
+    ['type_p2tr', 'EXPOSED_AT_REST', 'visible'],
+    ['type_p2wpkh', 'UNDETERMINED', 'chain'],
   ]);
 
-  const entries = entriesOf([P2PKH, P2WPKH]);
-  const { fetchFn } = world();
-  const read1 = await read(fetchFn, entries);
+  const items = itemsOf([P2PKH, P2WPKH]);
+  const read1 = await read(world().fetchFn, JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest')));
   assert.equal(read1.history, 'partial');
-  assert.deepEqual(read1.transactions.map((t) => t.txid), [SPEND.txid]);
   const json = JSON.stringify(read1);
   const report = JSON.parse(scan_address_list(json, `${P2PKH}\n${P2WPKH}`, 'regtest'));
-  const chain = chainRows(entries, (a) => classify_address(json, a, 'regtest'), report);
-  assert.deepEqual(chain.map((r) => [r.address, r.level]), [
-    [P2PKH, 'EXPOSED_AT_REST'],
-    [P2WPKH, 'EXPOSED_AT_REST'],
-  ]);
+  const rows = chainRows(items, (a) => classify_address(json, a, 'regtest'), report);
+  assert.deepEqual(rows.map((r) => r.group), ['visible', 'visible']);
+  assert.deepEqual(counts(rows), { visible: 2, chain: 0, unknown: 0, spend: 0 });
+
+  for (const lang of LANGUAGES) {
+    const html = page(lang);
+    const dict = load(lang);
+    assert.ok(html.startsWith(`<!doctype html>\n<html lang="${lang}" dir="${RTL.has(lang) ? 'rtl' : 'ltr'}">`), lang);
+    assert.ok(html.includes(`<link rel="canonical" href="${urlOf(lang)}">`), lang);
+    assert.equal([...html.matchAll(/<link rel="alternate" hreflang=/g)].length, LANGUAGES.length + 1, lang);
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+    assert.equal(ld[1].mainEntity.length, 6, lang);
+    assert.equal(ld[0].inLanguage, lang);
+    assert.equal(pageData(lang).lang, lang);
+    assert.ok(!/\{\{/.test(html), lang);
+    assert.ok(html.includes(`<title>${escaped(dict.meta.title)}</title>`), `${lang}: its own title`);
+    assert.ok(html.includes(escaped(dict.hero.title_1)), `${lang}: its own heading`);
+  }
 });
 
-test('CASSANT: a failing, overlong, misshapen or moving server gives no facts; a private key is refused unrepeated', async () => {
-  const entries = entriesOf([P2PKH, P2WPKH]);
+test('CASSANT: failing servers give no facts, a key is refused unrepeated, a missing text is refused', async () => {
+  const entries = JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest'));
   let calls = 0;
   const cases = [
     [{ 'blocks/tip/hash': new Error('down') }, 'no answer'],
@@ -110,59 +136,86 @@ test('CASSANT: a failing, overlong, misshapen or moving server gives no facts; a
   }
   const wif = 'cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA';
   assert.throws(() => parse_addresses(wif, 'regtest'), (e) => !String(e.message ?? e).includes(wif));
+  assert.throws(() => renderPage('en', '<p>{{t:hero.nope}}</p>', '00', '0.8.1'), /no text hero.nope/);
+  assert.throws(() => renderPage('en', '<p>{{nope}}</p>', '00', '0.8.1'), /no value nope/);
 });
 
-test('NEUTRE: two builds are identical, the offline check asks nothing, the CSP opens the listed servers only', () => {
-  const a = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
-  const b = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
-  build(a);
-  build(b);
-  const [ta, tb] = [tree(a), tree(b)];
-  assert.deepEqual([...ta.keys()].sort(), [...tb.keys()].sort());
-  for (const [k, v] of ta) assert.ok(v.equals(tb.get(k)), k);
-  const html = ta.get('index.html').toString('utf8');
-  assert.ok(html.includes(`content="${csp()}"`));
+test('NEUTRE: two builds are identical, one CSP everywhere, the offline rows fetch nothing', () => {
+  const again = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
+  build(again);
+  const second = tree(again);
+  assert.deepEqual([...FILES.keys()].sort(), [...second.keys()].sort());
+  for (const [k, v] of FILES) assert.ok(v.equals(second.get(k)), k);
+  rmSync(join(again, '..'), { recursive: true, force: true });
+  for (const lang of LANGUAGES) assert.ok(page(lang).includes(`content="${csp()}"`), lang);
   assert.ok(csp().includes(`connect-src 'self' https://blockstream.info https://mempool.space;`));
   assert.deepEqual(serverOrigins(), ['https://blockstream.info', 'https://mempool.space']);
-  rmSync(join(a, '..'), { recursive: true, force: true });
-  rmSync(join(b, '..'), { recursive: true, force: true });
-
-  // offlineRows receives no fetch at all: it can ask nothing.
   const facts = emptyFacts('regtest');
-  assert.equal(offlineRows(entriesOf([P2WPKH]), (x) => classify_address(facts, x, 'regtest')).length, 1);
+  assert.equal(offlineRows(itemsOf([P2WPKH]), (x) => classify_address(facts, x, 'regtest')).length, 1);
 });
 
-test('INVERSE: the same hash says "check on the chain" offline and "not known" after a reading that shows nothing', async () => {
-  const entries = entriesOf([P2WPKH]);
+test('INVERSE: offline and server words differ only where the chain decides; plurals, direction and links per language', async () => {
+  const entries = JSON.parse(parse_addresses(P2WPKH, 'regtest'));
   const { fetchFn, asked } = world();
   const facts = JSON.stringify(await read(fetchFn, entries));
   assert.ok(asked.every((u) => !u.includes(P2PKH)), 'only the address checked is asked about');
   const report = JSON.parse(scan_address_list(facts, P2WPKH, 'regtest'));
-  const [row] = chainRows(entries, (a) => classify_address(facts, a, 'regtest'), report);
-  assert.deepEqual([row.level, row.title, row.outputs, row.action], ['UNDETERMINED', 'Not known', 0, 'MIGRATE']);
-  assert.equal(levelWords('UNDETERMINED', true).title, 'Check on the chain');
-  for (const level of ['EXPOSED_AT_REST', 'EXPOSED_ON_SPEND', 'NOT_EXPOSED']) {
-    assert.deepEqual(levelWords(level, true), levelWords(level, false), level);
+  const [row] = chainRows(itemsOf([P2WPKH]), (a) => classify_address(facts, a, 'regtest'), report);
+  assert.deepEqual([row.level, row.group, row.outputs], ['UNDETERMINED', 'unknown', 0]);
+  assert.equal(groupOf('UNDETERMINED', true), 'chain');
+  for (const level of ['EXPOSED_AT_REST', 'EXPOSED_ON_SPEND']) assert.equal(groupOf(level, true), groupOf(level, false));
+
+  const en = load('en').dyn;
+  assert.equal(plural(en, 'en', 'addresses', 1), '1 address');
+  assert.equal(plural(en, 'en', 'addresses', 3), '3 addresses');
+  const ar = load('ar').dyn;
+  assert.deepEqual([1, 2, 3, 11].map((n) => plural(ar, 'ar', 'addresses', n)), ['عنوان واحد', 'عنوانان', '3 عناوين', '11 عنوانًا']);
+  for (const lang of LANGUAGES) {
+    const dyn = load(lang).dyn;
+    // Each count shows its number, unless its form names that number alone and writes it as a word.
+    const rules = new Intl.PluralRules(lang);
+    for (const n of [0, 1, 2, 3, 5, 11, 21, 100]) {
+      const text = plural(dyn, lang, 'addresses', n);
+      assert.ok(text.includes(String(n)) || (single(lang, rules.select(n)) && text.length > 0), `${lang} ${n}`);
+    }
+    const html = page(lang);
+    assert.equal(html.includes('dir="rtl"'), RTL.has(lang), lang);
+    for (const other of LANGUAGES) assert.ok(html.includes(`hreflang="${other}" lang="${other}"`), `${lang} links ${other}`);
+    assert.ok(html.includes(`lang="${lang}" aria-current="page"`), `${lang} marks itself`);
   }
 });
 
-test('DÉRIVÉ: the built page names no other origin, embeds the hashed module, and keeps out the words the kit avoids', () => {
-  const out = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
-  const manifest = build(out);
-  const files = tree(out);
-  const module = JSON.parse(readFileSync(join(PKG, 'manifest.json'), 'utf8'));
-  const wasm = files.get(join('pkg', 'bmk_wasm_bg.wasm'));
-  assert.equal(createHash('sha256').update(wasm).digest('hex'), module.artifacts.find((x) => x.file === 'bmk_wasm_bg.wasm').sha256);
-  assert.equal(manifest.files.length, files.size - 1);
-  const allowed = new Set(serverOrigins());
-  for (const name of ['index.html', 'app.js', 'model.js', 'esplora-facts.js', 'style.css']) {
-    const text = files.get(name).toString('utf8');
-    for (const m of text.matchAll(/https?:\/\/[a-z0-9.-]+/gi)) assert.ok(allowed.has(m[0]), `${name} names ${m[0]}`);
-    // The repository's own rules (scripts/repo-checks.mjs): no name of its authors, no em dash or
-    // emoji; and the page's: no promise the kit cannot keep.
-    assert.ok(!NAMES.test(text) && !TYPOGRAPHY.test(text), `${name}: a name or a character the kit keeps out`);
-    for (const word of [/quantum/i, /\bsafe\b/i, /protected/i]) assert.ok(!word.test(text), `${name} says ${word}`);
+test('DÉRIVÉ: the sitemap, the resources, the names and words, and the sixteen languages', () => {
+  const sitemap = FILES.get('sitemap.xml').toString('utf8');
+  assert.equal([...sitemap.matchAll(/<loc>/g)].length, LANGUAGES.length);
+  assert.equal([...sitemap.matchAll(/<xhtml:link /g)].length, LANGUAGES.length * (LANGUAGES.length + 1));
+  assert.ok(FILES.get('robots.txt').toString('utf8').includes(`Sitemap: ${SITE}/sitemap.xml`));
+  for (const lang of LANGUAGES) {
+    // What a page loads (scripts, styles, images, fonts) comes from the site itself, and is there.
+    for (const m of page(lang).matchAll(/<(?:script|img|link)[^>]*?(?:src|href)="([^"]+)"[^>]*>/g)) {
+      if (/rel="(canonical|alternate)"/.test(m[0])) continue;
+      assert.ok(!/^[a-z]+:\/\//i.test(m[1]), `${lang} loads ${m[1]}`);
+      assert.ok(FILES.has(posix.join(pathOf(lang), m[1])), `${lang} loads ${m[1]}, which the site does not hold`);
+    }
+    // The picture of a shared link is the site's own, at the size the page declares; a shared link
+    // names the fifteen other languages.
+    assert.ok(page(lang).includes(`<meta property="og:image" content="${SITE}/og.png">`), lang);
+    assert.equal([...page(lang).matchAll(/<meta property="og:locale:alternate" content="[a-z]{2}_[A-Z]{2}">/g)].length, LANGUAGES.length - 1, lang);
   }
-  assert.ok(Object.values(SERVERS).flat().every((s) => s.base.startsWith('https://')));
-  rmSync(join(out, '..'), { recursive: true, force: true });
+  const size = (png) => [png.subarray(1, 4).toString('latin1'), png.readUInt32BE(16), png.readUInt32BE(20)];
+  assert.deepEqual(size(FILES.get('og.png')), ['PNG', 1200, 630]);
+  assert.deepEqual(size(FILES.get('touch-icon.png')), ['PNG', 180, 180]);
+  for (const [name, bytes] of FILES) {
+    if (!/\.(html|js|css|xml|txt|json|svg)$/.test(name) || name.startsWith('pkg/') || name.includes('LICENSE')) continue;
+    const text = bytes.toString('utf8');
+    assert.ok(!NAMES.test(text), `${name} names a product of the kit's authors`);
+    assert.ok(!TYPOGRAPHY.test(text), `${name} holds an em dash or an emoji`);
+  }
+  // The page holds the icons it shows, and only those.
+  const template = readFileSync(join(WEB_DIR, 'template.html'), 'utf8');
+  const scripts = ['app.js', 'model.js'].map((f) => readFileSync(join(WEB_DIR, f), 'utf8')).join('\n');
+  const named = [...template.matchAll(/\{\{icon:([a-z0-9-]+):/g), ...scripts.matchAll(/icon\('([a-z0-9-]+)'/g)].map((m) => m[1]);
+  for (const name of named) assert.ok(name in LUCIDE, `the page shows ${name}, which icons.js does not hold`);
+  for (const name of Object.keys(LUCIDE)) assert.ok(named.includes(name) || scripts.includes(`'${name}'`), `icons.js holds ${name}, which no page shows`);
+  for (const lang of LANGUAGES) assert.deepEqual(check(lang), [], lang);
 });

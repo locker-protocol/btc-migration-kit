@@ -1,16 +1,20 @@
-// The address-check page in a real browser (lot W1), on this machine only: builds web/dist, serves
+// The address-check site in a real browser (lot W1), on this machine only: builds web/dist, serves
 // it on 127.0.0.1, opens it in a headless Chrome driven over the DevTools protocol, and checks:
 //
-//   PASSANT  the module loads; the offline check of a Taproot and a P2WPKH address (the test vectors
-//            of BIP 86 and BIP 84) fills the table: key visible, check on the chain;
+//   PASSANT  the module loads after its SHA-256 is checked; the three steps run with the example
+//            addresses on this computer: the Taproot key is visible, the two others need the chain;
 //   CASSANT  a request to an origin the CSP does not list is refused by the browser;
-//   NEUTRE   the offline check sends no request beyond the page's own files;
-//   INVERSE  a private key pasted as an address is refused, and the page does not repeat it;
-//   DÉRIVÉ   the page writes nothing to the console.
+//   NEUTRE   the check on this computer sends no request beyond the site's own files;
+//   INVERSE  a private key typed as an address is refused, and the page does not repeat it; in
+//            the sixteen languages the module loads, Arabic and Hebrew run right to left;
+//   DÉRIVÉ   a new step takes the focus to its heading and brings the wizard on screen; no page
+//            is wider than a desktop window or a phone, in any language, with the example
+//            addresses in step one; the pages write nothing to the console.
 //
-//   CHROME_BIN=/path/to/chrome node web/smoke.mjs        (SMOKE_SHOT=page.png also saves a picture;
-//                                                        SMOKE_LIVE=1 also reads one test-vector address
-//                                                        from mempool.space)
+//   CHROME_BIN=/path/to/chrome node web/smoke.mjs
+//     SMOKE_SHOTS=dir  also saves pictures: the three steps in English, then each language's first
+//                      screen on a desktop and its whole page on a phone
+//     SMOKE_LIVE=1     also reads one address of BIP 84's test vectors from mempool.space
 //
 // Not part of scripts/ci.sh: it needs a browser. Exit 0 when every check passes.
 
@@ -20,23 +24,23 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { build } from './build.mjs';
+import { LANGUAGES, RTL } from './i18n/check.mjs';
 
 const CHROME = process.env.CHROME_BIN;
 if (!CHROME || !existsSync(CHROME)) {
   console.error('web smoke: set CHROME_BIN to a Chrome or Chromium binary');
   process.exit(2);
 }
-const P2TR = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr';
-const P2WPKH = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
 const WIF = 'KyZpNDKnfs94vbrwhJneDi77V6jF64PWPF8x5cdJb8ifgg2DUc9d';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain' };
 
 const work = mkdtempSync(join(tmpdir(), 'bmk-web-smoke-'));
 const dist = join(work, 'dist');
 build(dist);
 const served = [];
 const server = createServer((req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html';
+  let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '');
+  if (path === '' || path.endsWith('/')) path += 'index.html';
   served.push(path);
   const file = join(dist, path);
   if (!file.startsWith(dist) || !existsSync(file)) {
@@ -113,49 +117,109 @@ const check = (label, ok, detail = '') => {
 
 await send('Network.enable');
 await send('Runtime.enable');
-await send('Page.navigate', { url: `${origin}/index.html` });
-const ready = await waitFor(`document.getElementById('status')?.textContent.startsWith('Ready')`);
-check(`PASSANT: the module loads in ${version.Browser}`, ready, await evaluate(`document.getElementById('status').textContent`));
+const t = JSON.parse(readFileSync(join(dist, 'index.html'), 'utf8').match(/id="page-data">(.*?)<\/script>/s)[1]);
+const shots = process.env.SMOKE_SHOTS;
+const viewport = async (width) => {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: width < 600 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 600 });
+  await sleep(250);
+};
+const shoot = async (name, width = 1280, full = true) => {
+  if (!shots) return;
+  await viewport(width);
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
+  (await import('node:fs')).writeFileSync(join(shots, `${name}.png`), Buffer.from(shot.result.data, 'base64'));
+};
+// Opens a page and waits for its module: true once it is loaded and checked, false if it failed.
+const open = async (path) => {
+  await send('Page.navigate', { url: `${origin}/${path}` });
+  await waitFor(`(document.getElementById('integrity')?.dataset.state ?? 'loading') !== 'loading'`, 20_000);
+  return (await evaluate(`document.getElementById('integrity').dataset.state`)) === 'ready';
+};
+// Fills step one with the example addresses, in the page's own language.
+const example = () => evaluate(`(() => { const label = JSON.parse(document.getElementById('page-data').textContent).wizard.example;
+  const el = [...document.querySelectorAll('#wizard-body button')].find((b) => b.textContent.includes(label)); if (!el) return false; el.click(); return true; })()`);
+const click = (selector) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`);
+const clickText = (text) => evaluate(`(() => { const el = [...document.querySelectorAll('#wizard-body button')].find((b) => b.textContent.includes(${JSON.stringify(text)})); if (!el) return false; el.click(); return true; })()`);
+
+await open('index.html');
+const integrity = await evaluate(`[document.getElementById('integrity').className, document.getElementById('integrity').textContent]`);
+check(`PASSANT: the module loads in ${version.Browser} after its SHA-256 is checked`, integrity[0] === 'integrity' && integrity[1].includes('SHA-256'), integrity[1]);
+await shoot('en-step1');
 
 const before = events.filter((e) => e.method === 'Network.requestWillBeSent').length;
-await evaluate(`(() => { document.getElementById('addresses').value = ${JSON.stringify(`${P2TR}\n${P2WPKH}`)}; document.getElementById('check-offline').click(); return true; })()`);
-await waitFor(`!document.getElementById('results').hidden`);
-const rows = await evaluate(`[...document.querySelectorAll('#results tbody tr')].map((tr) => [...tr.children].slice(1, 3).map((td) => td.textContent))`);
-check('PASSANT: the offline check fills the table', JSON.stringify(rows) === JSON.stringify([['p2tr', 'Key already visible'], ['p2wpkh', 'Check on the chain']]), JSON.stringify(rows));
+await clickText(t.wizard.example);
+await clickText(t.wizard.continue);
+await waitFor(`document.querySelector('.choices') !== null`);
+await shoot('en-step2');
+const focused = await evaluate(`document.activeElement?.id ?? ''`);
+await evaluate(`window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })`);
+await clickText(t.dyn.check_other.replace('{n}', '3'));
+await waitFor(`document.querySelector('.summary') !== null`);
+const back = await waitFor(`(() => { const top = document.querySelector('.wizard').getBoundingClientRect().top; return top >= 0 && top < window.innerHeight; })()`);
+check('DÉRIVÉ: a new step takes the focus to its heading and brings the wizard back on screen', focused === 'wizard-title' && back, JSON.stringify([focused, back]));
+const summary = await evaluate(`[document.querySelector('.summary-txt h2').textContent, [...document.querySelectorAll('.group h3')].map((h) => h.textContent)]`);
+check('PASSANT: the three steps run on this computer with the example addresses', summary[0] === t.dyn.summary_offline.replace('{visible}', '1').replace('{n}', '3')
+  && summary[1].join('|') === `${t.levels.visible_short}1|${t.levels.chain_short}2`, JSON.stringify(summary));
 const after = events.filter((e) => e.method === 'Network.requestWillBeSent').slice(before);
-if (process.env.SMOKE_SHOT) {
-  // A picture of the page after the offline check, at a laptop's width, for a person to look at.
-  const width = Number(process.env.SMOKE_WIDTH) || 1280;
-  await send('Emulation.setDeviceMetricsOverride', { width, height: 1100, deviceScaleFactor: 1, mobile: width < 600 });
-  await sleep(200);
-  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-  (await import('node:fs')).writeFileSync(process.env.SMOKE_SHOT, Buffer.from(shot.result.data, 'base64'));
-}
-check('NEUTRE: the offline check sends no request', after.length === 0, after.map((e) => e.params.request.url).join(' '));
-const downloads = await evaluate(`getComputedStyle(document.getElementById('downloads')).display`);
-check('NEUTRE: after the offline check there is nothing to download', downloads === 'none', downloads);
+check('NEUTRE: the check on this computer sends no request', after.length === 0, after.map((e) => e.params.request.url).join(' '));
+await shoot('en-step3');
+await shoot('en-step3-phone', 390);
 
 if (process.env.SMOKE_LIVE) {
   // One reading from a real server, with an address of BIP 84's test vectors: public, and no one's.
-  await evaluate(`(() => { document.getElementById('addresses').value = ${JSON.stringify(P2WPKH)}; document.getElementById('understand').click(); document.getElementById('check-chain').click(); return true; })()`);
-  const done = await waitFor(`/checked with|could not|not/.test(document.getElementById('status').textContent) && !document.getElementById('status').textContent.startsWith('Asking')`, 30_000);
-  const live = await evaluate(`[document.getElementById('status').textContent, [...document.querySelectorAll('#results tbody tr td')].map((td) => td.textContent)]`);
+  await clickText(t.wizard.restart);
+  await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'; i.dispatchEvent(new Event('input')); return true; })()`);
+  await clickText(t.wizard.add);
+  await clickText(t.wizard.continue);
+  await clickText(t.wizard.server_title);
+  await evaluate(`(() => { const c = document.querySelector('.consent input'); c.click(); return true; })()`);
+  await clickText(t.dyn.check_one.replace('{n}', '1'));
+  const done = await waitFor(`document.querySelector('.summary') !== null || document.querySelector('.refusal') !== null`, 30_000);
+  const live = await evaluate(`[document.querySelector('.summary-txt p')?.textContent ?? document.querySelector('.refusal')?.textContent, [...document.querySelectorAll('.group h3')].map((h) => h.textContent)]`);
   const asked = events.filter((e) => e.method === 'Network.requestWillBeSent').map((e) => new URL(e.params.request.url).origin);
-  check('PASSANT (live): a reading from mempool.space fills the table', done && live[0].includes('checked with mempool.space'), JSON.stringify(live));
-  check('NEUTRE (live): only the page and the chosen server were asked', asked.every((o) => o === origin || o === 'https://mempool.space'), [...new Set(asked)].join(' '));
+  check('PASSANT (live): a reading from mempool.space gives the key visible', done && live[1][0] === `${t.levels.visible_short}1`, JSON.stringify(live));
+  check('NEUTRE (live): only the site and the chosen server were asked', asked.every((o) => o === origin || o === 'https://mempool.space'), [...new Set(asked)].join(' '));
+  await shoot('en-live');
 }
-// Console output of the page's own work, taken before the probe below (whose refusal the browser logs).
+
+// Console output of the pages' own work, taken before the probe below (whose refusal the browser logs).
 const consoleCalls = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
 const refused = await evaluate(`fetch('https://example.org/').then(() => 'answered', (e) => 'refused')`);
 check('CASSANT: a request to an origin the CSP does not list is refused', refused === 'refused');
 
-await evaluate(`(() => { document.getElementById('addresses').value = ${JSON.stringify(WIF)}; document.getElementById('check-offline').click(); return true; })()`);
-await sleep(300);
+await open('index.html');
+await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ${JSON.stringify(WIF)}; i.dispatchEvent(new Event('input')); return true; })()`);
+await clickText(t.wizard.add);
+await sleep(200);
 const text = await evaluate(`document.body.innerText`);
-const statusText = await evaluate(`document.getElementById('status').textContent`);
-check('INVERSE: a private key is refused and not repeated', !text.includes(WIF) && statusText.length > 0 && (await evaluate(`document.getElementById('status').classList.contains('error')`)), statusText);
+const refusal = await evaluate(`document.querySelector('.refusal')?.textContent ?? ''`);
+check('INVERSE: a private key is refused and not repeated', !text.includes(WIF) && refusal === t.dyn.secret, refusal);
 
-check('DÉRIVÉ: the page writes nothing to the console', consoleCalls.length === 0, consoleCalls.map((e) => e.method).join(' '));
+// Every language: its module loads, it runs in its direction, and with the example addresses in
+// step one it is no wider than a desktop window or a phone.
+const wide = [];
+const wrongDir = [];
+for (const lang of LANGUAGES) {
+  await viewport(1280);
+  const ok = await open(lang === 'en' ? 'index.html' : `${lang}/index.html`);
+  if (!ok) wrongDir.push(`${lang}: module`);
+  if ((await evaluate(`document.documentElement.dir`)) !== (RTL.has(lang) ? 'rtl' : 'ltr')) wrongDir.push(lang);
+  await example();
+  await sleep(150);
+  for (const width of [1280, 390]) {
+    await viewport(width);
+    if (!(await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`))) wide.push(`${lang}@${width}`);
+    // The header holds on one line: the language button is no taller than the logo's row.
+    if (!(await evaluate(`document.querySelector('.langs summary').getBoundingClientRect().height <= 40`))) wide.push(`${lang}@${width}: language button`);
+  }
+  await shoot(lang, 1280, false);
+  await shoot(`${lang}-phone`, 390);
+}
+check('INVERSE: in the sixteen languages the module loads, Arabic and Hebrew right to left, the others left to right', wrongDir.length === 0, wrongDir.join(' '));
+check('DÉRIVÉ: no page is wider than a desktop window or a phone, and its header holds on one line, in any language', wide.length === 0, wide.join(' '));
+const consoleAfter = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
+check('DÉRIVÉ: the pages write nothing to the console', consoleCalls.length === 0 && consoleAfter.length === consoleCalls.length,
+  consoleAfter.map((e) => JSON.stringify(e.params).slice(0, 200)).join(' '));
 
 ws.close();
 stopChrome();
