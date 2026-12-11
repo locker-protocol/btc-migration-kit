@@ -146,8 +146,10 @@ dependencies = [
  "bitcoin",
  "bmk-core",
  "bmk-inputs",
+ "bmk-plan",
  "bmk-scan",
  "clap",
+ "miniscript",
  "serde_json",
 ]
 

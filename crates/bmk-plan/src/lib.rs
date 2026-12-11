@@ -415,7 +415,11 @@ fn plan_transaction(
 
 impl Plan {
     /// The plan as JSON, with the SHA-256 of its canonical form (keys sorted, no spaces) as `digest`.
-    pub fn to_value(&self) -> Value {
+    pub fn to_value(&self) -> Value { self.to_value_with(Value::Null) }
+
+    /// The plan as JSON with a `context` member (what it was made from: the report's digest, the
+    /// destination, the options), covered by the digest. A null context is left out.
+    pub fn to_value_with(&self, context: Value) -> Value {
         let transactions: Vec<Value> = self
             .transactions
             .iter()
@@ -473,6 +477,9 @@ impl Plan {
             "kept": kept,
             "warnings": warnings,
         });
+        if !context.is_null() {
+            value["context"] = context;
+        }
         let digest = sha256::Hash::hash(canonical(&value).as_bytes()).to_string();
         value["digest"] = Value::String(digest);
         value

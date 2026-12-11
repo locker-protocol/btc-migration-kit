@@ -17,6 +17,8 @@
 
 #![forbid(unsafe_code)]
 
+mod migrate;
+
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -72,6 +74,8 @@ enum Command {
     /// Write the PDF of a report (the same report always gives the same bytes; a report whose digest
     /// does not match is refused).
     ReportPdf(ReportPdfArgs),
+    /// Plan the migration of the exposed outputs of a report to fresh hash-committed destinations.
+    Plan(migrate::PlanArgs),
 }
 
 #[derive(Args)]
@@ -386,6 +390,7 @@ fn main() -> ExitCode {
         Command::Scan(args) => run_scan(args),
         Command::Vectors(args) => run_vectors(args),
         Command::ReportPdf(args) => run_report_pdf(args),
+        Command::Plan(args) => migrate::run_plan(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
