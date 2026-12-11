@@ -20,6 +20,13 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
       a binary fuse filter whose cells hold a fingerprint (8 bits by default) and the height of a
       block that publishes the commitment, with every block hash. No false negative; a false
       positive (one in 256 with 8 bits) is shown by reading that one block. FILE must not exist.
+  bmk-facts filter --filter FILE --facts PATH --need
+  bmk-facts filter --filter FILE --facts PATH (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH
+      Looks up the facts' unspent outputs in a compact filter, here, and confirms each hit by
+      reading the one block the filter names; the key, script or leaf that block publishes is
+      added to the facts. --need prints the blocks to read ("<height> <hash>"); fetch each into
+      DIR/<hash>.bin by any means (a public Esplora's /block/<hash>/raw): only block hashes leave
+      this machine. The facts must be read at or above the filter's last block.
   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core's UTXO set (scantxoutset, with the node's cookie file): the unspent outputs at

@@ -7,9 +7,13 @@
 # reference exports a chain list only 100 blocks deep), the kit writes its tables with
 # `bmk-facts index-tables`, and the reference scanner exports its best-chain list over RPC and
 # scans copies of the node's block files whose regtest record magic is rewritten to mainnet's, as
-# its own tests/old-vs-new/regtest.sh does. The three tables are compared record by record. The
-# container, its volume and the copied cookie are removed at the end (KIT_KEEP=1 keeps the
-# container).
+# its own tests/old-vs-new/regtest.sh does. The three tables are compared record by record.
+#
+# The compact filter is checked on the same chain: built at H with `bmk-facts filter-build`, it
+# joins facts read from the node's UTXO set (`bmk-facts utxos`: no history), each hit confirmed by
+# the block the filter names, read over REST (`bmk-facts filter`); `bmk scan` then classifies both
+# sets of facts. The container, its volume and the copied cookie are removed at the end
+# (KIT_KEEP=1 keeps the container).
 #
 #   KIT_DIFF_DATA=/some/work/dir BTC_INDEXER=/path/to/btc-indexer sh regtest/tables-diff.sh
 #
@@ -21,13 +25,14 @@ KIT=$(cd "$HERE/.." && pwd)
 DATA=${KIT_DIFF_DATA:?set KIT_DIFF_DATA to a work directory}
 INDEXER=${BTC_INDEXER:?set BTC_INDEXER to the reference scanner, btc-indexer}
 FACTS=${BMK_FACTS_BIN:-$KIT/target/release/bmk-facts}
+BMK=${BMK_BIN:-$KIT/target/release/bmk}
 PORT=${KIT_DIFF_PORT:-47653}
 CORE_IMAGE=bitcoin/bitcoin:32.1
 CORE=kit-tables-diff-bitcoind
 VOL=kit-tables-diff-cookie
 fail() { echo "tables-diff: FAIL: $*" >&2; exit 1; }
 for tool in docker python3; do command -v "$tool" >/dev/null || fail "$tool is needed"; done
-[ -x "$FACTS" ] || fail "build the workspace first (cargo build --release --workspace)"
+[ -x "$FACTS" ] && [ -x "$BMK" ] || fail "build the workspace first (cargo build --release --workspace)"
 [ -x "$INDEXER" ] || fail "BTC_INDEXER is not an executable"
 if docker ps -a --format '{{.Names}}' | grep -qx "$CORE"; then
     fail "a container named $CORE already exists; remove it first (docker rm -f $CORE)"
@@ -85,6 +90,20 @@ docker cp "$CORE:/cookie/.cookie" "$COOKIE" >/dev/null
 chmod 600 "$COOKIE"
 "$INDEXER" --export-chain-list "$REST/" "$COOKIE" "$H" "$OUT/chain-list.txt" >"$OUT/export.log" 2>&1 ||
     fail "the reference's chain export: $(tail -1 "$OUT/export.log")"
+
+DESC=$OUT/custody-descriptors.json
+"$FACTS" filter-build --index-dir "$OUT/index" --network regtest --height "$H" --out "$OUT/filter.bmkbf" \
+    2>"$OUT/filter-build.log" || fail "filter-build: $(tail -1 "$OUT/filter-build.log")"
+"$FACTS" utxos --rpc "$REST" --rpc-cookie "$COOKIE" --network regtest --descriptor-file "$DESC" \
+    --out "$OUT/facts-utxos.json" 2>"$OUT/utxos.log" || fail "utxos: $(tail -1 "$OUT/utxos.log")"
+"$FACTS" filter --filter "$OUT/filter.bmkbf" --facts "$OUT/facts-utxos.json" --need >"$OUT/need.txt" \
+    2>"$OUT/need.log" || fail "filter --need: $(tail -1 "$OUT/need.log")"
+"$FACTS" filter --filter "$OUT/filter.bmkbf" --facts "$OUT/facts-utxos.json" --rest "$REST" \
+    --out "$OUT/facts-filter.json" 2>"$OUT/filter.log" || fail "filter: $(tail -1 "$OUT/filter.log")"
+for m in utxos filter; do
+    "$BMK" scan --network regtest --facts "$OUT/facts-$m.json" --descriptor-file "$DESC" \
+        --out "$OUT/report-$m.json" 2>"$OUT/scan-$m.log" || fail "bmk scan refused the $m facts"
+done
 rm -f "$COOKIE"
 cli stop >/dev/null
 docker wait "$CORE" >/dev/null

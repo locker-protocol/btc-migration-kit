@@ -90,6 +90,40 @@ def differences(kit, ref):
     return out
 
 
+def levels(report):
+    """Level by scriptPubKey (hex) of the outputs of a report."""
+    out = {}
+    for o in json.loads(report.read_text())["outputs"]:
+        out.setdefault(o["script_pubkey"], set()).add(o["level"])
+    return out
+
+
+def filter_checks(run, expected, c):
+    """The compact filter on the same chain: facts from the node's UTXO set, then joined to the
+    filter's confirmed hits, both classified by bmk scan."""
+    before, after = levels(run / "report-utxos.json"), levels(run / "report-filter.json")
+    full = {e["script_pubkey"]: e["expected"]["full"] for e in expected}
+    raised = sorted(s for s in after if before.get(s) == {"UNDETERMINED"} and after[s] == {"EXPOSED_AT_REST"})
+    c.check(f"PASSANT: the filter raises {len(raised)} output script(s) from UNDETERMINED to EXPOSED_AT_REST, "
+            "each EXPOSED_AT_REST in full mode", bool(raised) and all(full.get(s) == "EXPOSED_AT_REST" for s in raised))
+    wrong = sorted(s for s in after if "EXPOSED_AT_REST" in after[s] and full.get(s) not in (None, "EXPOSED_AT_REST"))
+    c.check("NEUTRE: no output is EXPOSED_AT_REST with the filter that full mode does not find so", not wrong)
+    for s in wrong:
+        print(f"    raised against full mode: {s}")
+    labels = {e["script_pubkey"]: e["label"] for e in expected}
+    raised_labels = {labels.get(s, s) for s in raised}
+    for label in ("p2wpkh-key-spent-as-p2pkh", "p2sh-p2wpkh-key-spent-as-p2wpkh", "p2sh-p2wsh-script-spent-as-p2wsh",
+                  "p2wpkh-key-in-revealed-leaf", "p2mr-root-of-revealed-leaf"):
+        c.check(f"INVERSE: {label}: UNDETERMINED from the UTXO set alone, EXPOSED_AT_REST with the filter",
+                label in raised_labels)
+    need = (run / "need.txt").read_text().splitlines()
+    shapes = all(len(l.split()) == 2 and l.split()[0].isdigit() and len(l.split()[1]) == 64 for l in need)
+    leaked = [e["script_pubkey"] for e in expected if any(e["script_pubkey"][4:] in l for l in need)]
+    c.check(f"DERIVE: --need names {len(need)} block(s), by height and hash only", bool(need) and shapes and not leaked)
+    log = (run / "filter.log").read_text()
+    c.check("DERIVE: the checker read exactly the blocks --need named", f"{len(need)} block(s) read" in log)
+
+
 def compare(run, height):
     run = pathlib.Path(run)
     kit, kit2, before, ref = run / "kit-1", run / "kit-2", run / "kit-before", run / "reference"
@@ -146,6 +180,8 @@ def compare(run, height):
                 only_kit == [recs[0]] and not only_ref)
     else:
         c.check("CASSANT: the reference's key table is not empty, so the comparison can be checked", False)
+
+    filter_checks(run, expected, c)
 
     missing = {"PASSANT", "CASSANT", "NEUTRE", "INVERSE", "DERIVE"} - c.classes
     if missing:

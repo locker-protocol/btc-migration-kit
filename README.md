@@ -105,6 +105,8 @@ bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --ne
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
 bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf [--height H] [--fp-bits 8|16]
+bmk-facts filter --filter filter.bmkbf --facts facts.json --need
+bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ --out facts-filter.json
 ```
 
 * `full`: Bitcoin Core 30 or later with `-rest=1`. A local index of every block of the best chain
@@ -134,8 +136,17 @@ bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf [
   whose cells hold an 8-bit (or 16-bit) fingerprint and the height of a block that publishes the
   commitment, with every block hash so that the block read to confirm a hit can be checked. No
   false negative; a false positive (one in 256 with 8 bits) is shown by reading that one block.
-  The format is described in `crates/bmk-sources/src/filter.rs`. The checker that reads it, the
-  per-block updates and the publisher's signature are not in the kit yet.
+  The format is described in `crates/bmk-sources/src/filter.rs`. It also holds the leaf and
+  branch hashes funded as P2MR roots, which the tables' format leaves out.
+* `filter`: looks up the unspent outputs of facts (from `light` or `utxos`) in a compact filter, on
+  this machine, and confirms each hit by reading the one block the filter names; the key, script or
+  leaf that block publishes is added to the facts, with its transaction. `--need` prints the blocks
+  to read (`<height> <hash>`), to fetch into `--blocks-dir` by any means, for example
+  `curl -o blocks/<hash>.bin https://mempool.space/api/block/<hash>/raw`: only block hashes leave
+  the machine, and the kit opens no connection of its own (`--rest` reads them from a node). A block
+  is used only if it hashes to the filter's hash, has the filter's parent, and its Merkle root and
+  witness commitment hold. A false positive adds nothing. The per-block updates of the filter and the
+  publisher's signature are not in the kit yet.
 
 * `--xpub` with a plain `xpub` scans the four usual single-key types (`pkh`, `sh(wpkh)`, `wpkh`,
   `tr`); a `ypub` scans `sh(wpkh)` and a `zpub` scans `wpkh`; each covers the receive and change

@@ -7,6 +7,7 @@
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
 //!   bmk-facts index-tables --index-dir DIR --network N --out DIR [--height H]
 //!   bmk-facts filter-build --index-dir DIR --network N --out FILE [--height H] [--fp-bits 8|16]
+//!   bmk-facts filter --filter FILE --facts PATH (--need | (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH)
 //!   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts tables --tables DIR --facts PATH --out PATH
@@ -37,7 +38,7 @@ use bmk_sources::{electrum, filter, full, index, light, network_of_chain, rest, 
 use serde_json::{json, Value};
 
 const USAGE: &str =
-    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -68,7 +69,7 @@ impl Args {
         let mut i = 0;
         while i < items.len() {
             let k = items[i].strip_prefix("--").ok_or_else(|| usage("an argument must start with --"))?;
-            if matches!(k, "no-neighbours" | "allow-remote") {
+            if matches!(k, "no-neighbours" | "allow-remote" | "need") {
                 flags.push(k.to_string());
                 i += 1;
                 continue;
@@ -195,6 +196,135 @@ fn sync(rest: &mut rest::Rest, dir: &Path, network: Network) -> Result<index::St
         report.added, report.tip.height, report.tip.hash, rest.requests, rest.bytes_in
     );
     Ok(store)
+}
+
+/// Joins the confirmed hits of a compact filter to facts: the derived-condition lookups of the
+/// facts' unspent outputs, looked up in the filter here, each hit confirmed by the one block the
+/// filter names, read from a directory or a node; nothing about the wallet leaves the machine.
+fn filter_check(a: &Args) -> Result<(), Failure> {
+    use bitcoin::hex::DisplayHex;
+    use bmk_sources::filter_check::{self, Found};
+
+    let path = a.get("filter")?;
+    let bytes = std::fs::read(path).map_err(|e| input(format!("cannot read the filter: {e}")))?;
+    let filter = filter::FilterFile::from_bytes(&bytes).map_err(|e| input(format!("filter refused: {e}")))?;
+    let text = read_text(a.get("facts")?, MAX_FACTS_BYTES, "facts file")?;
+    let parsed = parse_facts(&text).map_err(|e| input(format!("facts refused: {e}")))?;
+    if parsed.meta.network != filter.network {
+        return Err(input("the filter and the facts are not of the same network"));
+    }
+    let tip = parsed.meta.tip;
+    if tip.height < filter.last {
+        return Err(source(format!(
+            "the filter covers blocks 0 to {}, past the facts' tip at {}: read the facts at or above the filter's last block",
+            filter.last, tip.height
+        )));
+    }
+    if tip.height == filter.last && filter.hash_at(tip.height) != Some(tip.hash) {
+        return Err(source("the facts' tip is not the filter's last block: they are not the same chain"));
+    }
+    let mut scripts = std::collections::BTreeSet::new();
+    for u in parsed.index.all_utxos() {
+        scripts.insert(u.script_pubkey.clone());
+    }
+    let (hits, outside) = filter_check::hits(&filter, scripts.iter().map(|s| s.as_script()));
+    let blocks: std::collections::BTreeSet<(u32, BlockHash)> = hits.iter().map(|h| (h.height, h.hash)).collect();
+    if a.flag("need") {
+        for (height, hash) in &blocks {
+            println!("{height} {hash}");
+        }
+        eprintln!(
+            "filter: {} unspent script(s) looked up here, {} hit(s) in {} block(s) to read",
+            scripts.len(),
+            hits.len(),
+            blocks.len()
+        );
+        return Ok(());
+    }
+    let out = a.get("out")?;
+    let checked = match (a.opt("blocks-dir"), a.opt("rest")) {
+        (Some(dir), None) => {
+            let dir = PathBuf::from(dir);
+            filter_check::confirm(&filter, &hits, &outside, |hash| {
+                let p = dir.join(format!("{hash}.bin"));
+                match std::fs::read(&p) {
+                    Ok(b) => Ok(Some(b)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(format!("{}: {e}", p.display())),
+                }
+            })
+        }
+        (None, Some(url)) => {
+            let mut rest = rest::Rest::new(url, a.reach()).map_err(usage)?;
+            filter_check::confirm(&filter, &hits, &outside, |hash| rest.block(hash).map(Some))
+        }
+        _ => return Err(usage("give --blocks-dir DIR or --rest URL (one of them), or --need")),
+    }
+    .map_err(source)?;
+    if !checked.missing.is_empty() {
+        let list: Vec<String> = checked.missing.iter().map(|(h, hash)| format!("{h} {hash}")).collect();
+        return Err(source(format!(
+            "{} block(s) needed and not available: {}; --need lists them",
+            list.len(),
+            list.join(", ")
+        )));
+    }
+    let mut facts: Value = serde_json::from_str(&text).map_err(|e| input(e.to_string()))?;
+    let mut added = 0;
+    for (_, found) in &checked.found {
+        let (member, entry) = match found {
+            Found::Key { x, at } => (
+                "published_keys",
+                json!({"key": x.to_lower_hex_string(), "txid": at.txid.to_string(), "height": at.height}),
+            ),
+            Found::Script { script, at } => (
+                "revealed_scripts",
+                json!({"script": script.to_lower_hex_string(), "txid": at.txid.to_string(), "height": at.height}),
+            ),
+            Found::Leaf { leaf, at } => (
+                "revealed_leaves",
+                json!({
+                    "leaf_version": leaf.version(),
+                    "script": leaf.script().to_lower_hex_string(),
+                    "path": leaf.path().iter().map(|h| h.to_lower_hex_string()).collect::<Vec<_>>(),
+                    "txid": at.txid.to_string(),
+                    "height": at.height
+                }),
+            ),
+        };
+        let list = facts
+            .as_object_mut()
+            .ok_or_else(|| input("facts refused: not an object"))?
+            .entry(member)
+            .or_insert_with(|| Value::Array(Vec::new()));
+        let list = list.as_array_mut().ok_or_else(|| input(format!("facts refused: {member} is not an array")))?;
+        // Joined twice, the same entries stay once: the facts parser refuses an entry listed twice.
+        if !list.contains(&entry) {
+            list.push(entry);
+            added += 1;
+        }
+    }
+    let note = format!(
+        "compact filter of blocks 0 to {} ({}): {} hit(s), {} confirmed, {} false positive(s), {} block(s) read by hash",
+        filter.last,
+        filter.hash_at(filter.last).map_or_else(String::new, |h| h.to_string()),
+        hits.len() + outside.len(),
+        checked.found.len(),
+        checked.false_positives.len(),
+        checked.read.len()
+    );
+    let source_text = match facts.get("source").and_then(Value::as_str) {
+        Some(s) if !s.contains(&note) => format!("{s}; {note}"),
+        Some(s) => s.to_string(),
+        None => note.clone(),
+    };
+    if source_text.len() > 4096 {
+        return Err(Failure(5, "the facts' source text would pass 4096 bytes".into()));
+    }
+    facts["source"] = json!(source_text);
+    write_json(out, &facts)?;
+    eprintln!("filter: {note}; {added} new entr(y/ies) in the facts");
+    Ok(())
 }
 
 fn tables(a: &Args) -> Result<(), Failure> {
@@ -397,6 +527,7 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             Ok(())
         }
         "tables" => tables(&a),
+        "filter" => filter_check(&a),
         "electrum-tip" => {
             let wait = match a.opt("wait-hash") {
                 Some(h) => Some(BlockHash::from_str(h).map_err(|_| usage("--wait-hash: not a block hash"))?),

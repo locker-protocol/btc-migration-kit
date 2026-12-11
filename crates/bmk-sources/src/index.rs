@@ -82,14 +82,27 @@ impl Replayed {
         build_tables(self.evidence.lookups(), &funded)
     }
 
-    /// The entries of the compact filter of the replayed chain: the commitments the tables hold,
-    /// each with the height of a block that publishes it (see [`crate::filter`]).
+    /// The entries of the compact filter of the replayed chain, each with the height of a block
+    /// that publishes it (see [`crate::filter`]): the commitments the tables hold, and also the
+    /// leaf and branch hashes funded as the root of a P2MR output (witness version 2, 32 bytes),
+    /// which the tables' format leaves out.
     pub fn filter_entries(&self) -> BTreeMap<Lookup, u32> {
         let built = self.tables();
+        let mut p2mr_roots = std::collections::BTreeSet::new();
+        for (_, tx, _) in self.txs.values() {
+            for out in &tx.output {
+                if let [0x52, 0x20, root @ ..] = out.script_pubkey.as_bytes() {
+                    if let Ok(root) = <[u8; 32]>::try_from(root) {
+                        p2mr_roots.insert(root);
+                    }
+                }
+            }
+        }
         let held = |l: &Lookup| match l {
             Lookup::KeyHash(h) | Lookup::WrappedKeyHash(h) => built.pubkey_hash.contains(h),
             Lookup::ScriptHash(h) | Lookup::WrappedScriptHash(h) => built.script_hash_20.contains(h),
-            Lookup::ScriptSha256(h) | Lookup::TapNode(h) => built.script_hash_32.contains(h),
+            Lookup::ScriptSha256(h) => built.script_hash_32.contains(h),
+            Lookup::TapNode(h) => built.script_hash_32.contains(h) || p2mr_roots.contains(h),
         };
         self.evidence.sightings().filter(|(l, _)| held(l)).filter_map(|(l, s)| s.at.map(|at| (*l, at.height))).collect()
     }

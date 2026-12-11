@@ -54,8 +54,19 @@ what each mode sends, and what you get back.
 yourself, from the local index of `full`, in the format of btc-exposure-index (`--height H` for a
 height of the indexed chain); `tables` then reads them like the published ones.
 `bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf` writes the compact
-filter of the same commitments, for a person without a node; the checker that reads it is not in the
-kit yet.
+filter of the same commitments, for a person without a node. Such a person then runs:
+
+```
+bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file wallet.json --out facts.json
+bmk-facts filter --filter filter.bmkbf --facts facts.json --need > blocks.txt
+while read height hash; do curl -s -o "blocks/$hash.bin" "https://mempool.space/api/block/$hash/raw"; done < blocks.txt
+bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ --out facts-filter.json
+bmk scan --network bitcoin --facts facts-filter.json --descriptor-file wallet.json --out report.json
+```
+
+The filter is looked up on your machine; the server that gives the blocks learns which blocks you
+asked for, never an address. A key or script found that way makes the output `EXPOSED_AT_REST`; the
+absence of a hit changes nothing, so outputs without other evidence stay `UNDETERMINED`.
 
 Examples:
 

@@ -23,6 +23,7 @@
 pub mod derive;
 pub mod electrum;
 pub mod filter;
+pub mod filter_check;
 pub mod full;
 pub mod index;
 pub mod light;
