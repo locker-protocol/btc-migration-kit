@@ -14,7 +14,7 @@ const { lang, wizard: t, levels: lv, dyn: d } = data;
 const EXAMPLES = [
   'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr',
   'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu',
-  '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+  '1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA',
 ];
 const TONE = { visible: 'lv-visible', chain: 'lv-chain', unknown: 'lv-unknown', spend: 'lv-spend' };
 const WORDS = {
@@ -185,10 +185,19 @@ function stepTwo() {
       choice('server', 'globe', t.server_title, t.server_tag, t.server_text)),
   ];
   if (state.mode === 'server') {
-    const select = h('select', { onchange: (e) => { state.server = e.target.value; } },
-      servers.map((s) => h('option', { value: s.base, selected: s.base === state.server }, s.name)));
-    const consent = h('input', { type: 'checkbox', checked: state.consent, onchange: (e) => { state.consent = e.target.checked; render(); } });
-    body.push(h('div', { class: 'server-box' }, h('label', {}, t.server_label, select), h('label', { class: 'consent' }, consent, h('span', {}, t.consent))));
+    // The servers as a row of radio pills, the consent as the page's own box: no native widget.
+    const pick = (base) => { state.server = base; render(); document.querySelector(`.srv[data-base="${base}"]`)?.focus(); };
+    const list = h('div', { class: 'servers', role: 'radiogroup', 'aria-labelledby': 'server-label' },
+      servers.map((s) => h('button', { type: 'button', class: `srv${s.base === state.server ? ' on' : ''}`, role: 'radio', 'aria-checked': String(s.base === state.server),
+        'data-base': s.base, onclick: () => pick(s.base) }, h('span', { class: 'srv-dot' }), h('span', { class: 'srv-name' }, s.name))));
+    const consent = h('input', { type: 'checkbox', checked: state.consent, onchange: (e) => {
+      state.consent = e.target.checked;
+      render();
+      document.querySelector('.consent input')?.focus();
+    } });
+    body.push(h('div', { class: 'server-box' },
+      h('p', { class: 'server-label', id: 'server-label' }, t.server_label), list,
+      h('label', { class: 'consent' }, consent, h('span', { class: 'box', 'aria-hidden': 'true' }, icon('check', 14)), h('span', {}, t.consent))));
   }
   body.push(h('p', { class: `reassure${state.mode === 'server' ? ' net' : ''}` }, icon(state.mode === 'server' ? 'globe' : 'cloud-off', 16),
     state.mode === 'server' ? t.note_server : t.note_offline));
@@ -227,6 +236,7 @@ function stepThree() {
         h('div', {}, h('h3', {}, WORDS[g.key].short, h('span', {}, String(own.length))), h('p', {}, WORDS[g.key].todo))),
       h('ul', { class: 'cards' }, own.map((r) => {
         const lines = [];
+        if (r.refused) lines.push(d.refused);
         if (r.outputs !== null) lines.push(r.outputs ? plural(d, lang, 'outputs', r.outputs, { btc: btc(r.value_sats) }) : d.no_outputs);
         if (r.evidence) lines.push(fill(d.seen_in, { height: r.evidence.height }));
         const copy = h('button', { type: 'button', class: 'x', 'aria-label': t.copy, title: t.copy }, icon('copy', 15));
@@ -274,10 +284,13 @@ async function check() {
   render();
   try {
     const entries = JSON.parse(parse_addresses(state.items.map((it) => it.address).join('\n'), network));
-    const read = await esploraFacts({ fetchFn: fetch.bind(globalThis), base: server.base, network, entries });
+    const refused = [];
+    const read = await esploraFacts({ fetchFn: fetch.bind(globalThis), base: server.base, network, entries, refused });
     const facts = JSON.stringify(read, null, 2);
-    const report = scan_address_list(facts, entries.map((e) => e.address).join('\n'), network);
-    const rows = chainRows(state.items, (a) => classify_address(facts, a, network), JSON.parse(report));
+    const kept = entries.filter((e) => !refused.includes(e.address));
+    const report = scan_address_list(facts, kept.map((e) => e.address).join('\n'), network);
+    const alone = emptyFacts(network);
+    const rows = chainRows(state.items, (a) => classify_address(facts, a, network), JSON.parse(report), refused, (a) => classify_address(alone, a, network));
     state.result = { rows, offline: false, server: server.name, height: read.tip.height, facts, report };
     state.step = 3;
   } catch {

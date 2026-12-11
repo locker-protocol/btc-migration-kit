@@ -151,6 +151,7 @@
     "outputs_other": "{n} salidas no gastadas, {btc} BTC",
     "no_outputs": "Ninguna salida no gastada",
     "unreadable": "No se pudieron leer las respuestas del servidor. No se concluyó nada; inténtalo de nuevo o elige el otro servidor.",
+    "refused": "Este servidor no pudo dar esta dirección (los servidores públicos rechazan las direcciones con muchísimas salidas): este resultado viene solo de la dirección.",
     "copied": "Copiada"
   }
 }

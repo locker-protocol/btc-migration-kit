@@ -148,6 +148,7 @@
     "outputs_other": "{n} nicht ausgegebene Outputs, {btc} BTC",
     "no_outputs": "Kein nicht ausgegebener Output",
     "unreadable": "Die Antworten des Servers konnten nicht gelesen werden. Es wurde nichts gefolgert; versuchen Sie es erneut oder wählen Sie den anderen Server.",
+    "refused": "Dieser Server konnte diese Adresse nicht liefern (öffentliche Server lehnen Adressen mit sehr vielen Outputs ab): Dieses Ergebnis stammt nur aus der Adresse selbst.",
     "copied": "Kopiert"
   }
 }

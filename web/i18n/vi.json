@@ -145,6 +145,7 @@
     "outputs_other": "{n} đầu ra chưa chi tiêu, {btc} BTC",
     "no_outputs": "Không có đầu ra chưa chi tiêu",
     "unreadable": "Không đọc được phản hồi của máy chủ. Chưa kết luận gì; hãy thử lại hoặc chọn máy chủ còn lại.",
+    "refused": "Máy chủ này không cung cấp được địa chỉ này (máy chủ công khai từ chối các địa chỉ có rất nhiều đầu ra): kết quả này chỉ dựa trên chính địa chỉ.",
     "copied": "Đã sao chép"
   }
 }

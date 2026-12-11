@@ -47,9 +47,22 @@ results).
   (P2PK, Taproot) is `EXPOSED_AT_REST` at once; for the others the page says that only the chain
   can tell. Nothing is sent.
 * **From a server**, only when the person chooses one and ticks that it will see the addresses:
-  mempool.space or blockstream.info (Esplora). The page reads each address's statistics, unspent
-  outputs and a few transactions at one tip, writes `chain-facts/1` facts (`history: partial`)
-  and the module classifies them as `bmk scan` would; the facts and the report can be downloaded.
+  one of the public Esplora servers the page lists (mempool.space, blockstream.info, btcscan.org,
+  mempool.bitaroo.net, mempool.ninja). The page reads each address's statistics, unspent outputs
+  and a few transactions at one tip, writes `chain-facts/1` facts (`history: partial`) and the
+  module classifies them as `bmk scan` would; the facts and the report can be downloaded. An
+  address the server does not give (public servers refuse an address with very many outputs) is
+  left out of the facts and shown from the address alone, and so is one whose statistics do not
+  add up; if no address can be read, or the tip, a block or a transaction cannot, nothing is
+  concluded.
+* **Which servers.** `node web/servers.mjs --check` reads every candidate server as the page would
+  (the page's CORS permission on every answer, every route, the example addresses) and passes those
+  within one block of the common tip that give the examples the counts the others give; it fails
+  unless the page lists exactly those. On 2026-12-11 it kept five of the eighteen tried: the others
+  gave no answer or a rate limit, no CORS permission, no route or no valid certificate, a tip of
+  another chain, or counted no spent output at all, which would read as no spend. Two more answer
+  but are left out on purpose (`EXCLUDED`: a second domain of mempool.space, and a server run by a
+  directory of coin mixers).
 
 The page exists in 16 languages, written by hand in `web/i18n/<lang>.json` (English is the
 reference; Arabic and Hebrew run right to left); `node web/i18n/check.mjs` holds every language to

@@ -4,9 +4,14 @@
 
 /** The servers the page may ask, by network. The page's Content-Security-Policy opens these alone. */
 export const SERVERS = {
+  // The public Esplora servers that pass web/servers.mjs (2026-12-11): CORS for the page, every
+  // route it reads, the common tip, the same counts as the others. The first is the default.
   bitcoin: [
     { name: 'mempool.space', base: 'https://mempool.space/api' },
     { name: 'blockstream.info', base: 'https://blockstream.info/api' },
+    { name: 'btcscan.org', base: 'https://btcscan.org/api' },
+    { name: 'mempool.bitaroo.net', base: 'https://mempool.bitaroo.net/api' },
+    { name: 'mempool.ninja', base: 'https://mempool.ninja/api' },
   ],
   signet: [
     { name: 'mempool.space (signet)', base: 'https://mempool.space/signet/api' },
@@ -80,9 +85,10 @@ export function offlineRows(items, classify) {
 /**
  * The rows of a check against facts read from a server: each address classified with those facts,
  * with the unspent outputs the kit's report lists for it, their value and the first evidence that
- * names a transaction.
+ * names a transaction. An address in `refused` was left out of the facts by the server: its row is
+ * the offline one (`classifyAlone`, without facts), marked `refused`.
  */
-export function chainRows(items, classify, report) {
+export function chainRows(items, classify, report, refused = [], classifyAlone = null) {
   const outputs = new Map();
   for (const o of report.outputs) {
     const list = outputs.get(o.address) ?? [];
@@ -90,6 +96,8 @@ export function chainRows(items, classify, report) {
     outputs.set(o.address, list);
   }
   return items.map((it) => {
+    // An address the server refused is not in the facts: what the address alone shows, said as such.
+    if (refused.includes(it.address)) return { ...offlineRows([it], classifyAlone)[0], refused: true };
     const c = JSON.parse(classify(it.address));
     const own = outputs.get(it.address) ?? [];
     const evidence = own.flatMap((o) => o.evidence).find((x) => x.txid) ?? null;

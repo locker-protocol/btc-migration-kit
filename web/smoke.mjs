@@ -15,7 +15,8 @@
 //   CHROME_BIN=/path/to/chrome node web/smoke.mjs
 //     SMOKE_SHOTS=dir  also saves pictures: the three steps in English, then each language's first
 //                      screen on a desktop and its whole page on a phone
-//     SMOKE_LIVE=1     also reads one address of BIP 84's test vectors from mempool.space
+//     SMOKE_LIVE=1     also checks, against every public server the page offers, the example addresses
+//                      and the genesis block's address (which public servers refuse): a result each time
 //
 // Not part of scripts/ci.sh: it needs a browser. Exit 0 when every check passes.
 
@@ -167,19 +168,32 @@ await shoot('en-step3');
 await shoot('en-step3-phone', 390);
 
 if (process.env.SMOKE_LIVE) {
-  // One reading from a real server, with an address of BIP 84's test vectors: public, and no one's.
-  await clickText(t.wizard.restart);
-  await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'; i.dispatchEvent(new Event('input')); return true; })()`);
-  await clickText(t.wizard.add);
-  await clickText(t.wizard.continue);
-  await clickText(t.wizard.server_title);
-  await evaluate(`(() => { const c = document.querySelector('.consent input'); c.click(); return true; })()`);
-  await clickText(t.dyn.check_one.replace('{n}', '1'));
-  const done = await waitFor(`document.querySelector('.summary') !== null || document.querySelector('.refusal') !== null`, 30_000);
-  const live = await evaluate(`[document.querySelector('.summary-txt p')?.textContent ?? document.querySelector('.refusal')?.textContent, [...document.querySelectorAll('.group h3')].map((h) => h.textContent)]`);
-  const asked = events.filter((e) => e.method === 'Network.requestWillBeSent').map((e) => new URL(e.params.request.url).origin);
-  check('PASSANT (live): a reading from mempool.space gives the key visible', done && live[1][0] === `${t.levels.visible_short}1`, JSON.stringify(live));
-  check('NEUTRE (live): only the site and the chosen server were asked', asked.every((o) => o === origin || o === 'https://mempool.space'), [...new Set(asked)].join(' '));
+  // Every public server the page offers, from this browser (its real CORS): the three example
+  // addresses, and the genesis block's address, which public servers refuse to list.
+  const GENESIS = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
+  const bases = t.servers.bitcoin.map((x) => x.base);
+  const bad = [];
+  const firstLive = events.filter((e) => e.method === 'Network.requestWillBeSent').length;
+  for (const base of bases) {
+    await open('index.html');
+    await example();
+    await evaluate(`(() => { const i = document.querySelector('.field input'); i.value = ${JSON.stringify(GENESIS)}; i.dispatchEvent(new Event('input')); return true; })()`);
+    await clickText(t.wizard.add);
+    await clickText(t.wizard.continue);
+    await clickText(t.wizard.server_title);
+    await evaluate(`(() => { document.querySelector('.srv[data-base="${base}"]').click(); document.querySelector('.consent input').click(); return true; })()`);
+    if (base === bases[1]) await shoot('en-step2-server');
+    await clickText(t.dyn.check_other.replace('{n}', '4'));
+    await waitFor(`document.querySelector('.summary') !== null || document.querySelector('.refusal') !== null`, 60_000);
+    const got = await evaluate(`[document.querySelector('.refusal')?.textContent ?? null, document.querySelectorAll('.group.lv-visible .card').length,
+      [...document.querySelectorAll('.card')].find((c) => c.querySelector('.mono')?.title === ${JSON.stringify(GENESIS)})?.textContent ?? '']`);
+    if (got[0] !== null || got[1] < 3) bad.push(`${base}: ${got[0] ?? `${got[1]} visible`}`);
+    else console.log(`     ${base}: 3 keys visible; genesis address ${got[2].includes(t.dyn.refused) ? 'left out by the server, shown from the address alone' : 'read'}`);
+  }
+  check('PASSANT (live): every public server offered reads the examples in this browser, the genesis address shown from the address alone when refused', bad.length === 0, bad.join(' | '));
+  const asked = events.filter((e) => e.method === 'Network.requestWillBeSent').slice(firstLive).map((e) => new URL(e.params.request.url).origin);
+  const allowed = new Set([origin, ...bases.map((b) => new URL(b).origin)]);
+  check('NEUTRE (live): only the site and the servers offered were asked', asked.every((o) => allowed.has(o)), [...new Set(asked)].join(' '));
   await shoot('en-live');
 }
 

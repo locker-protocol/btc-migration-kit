@@ -148,6 +148,7 @@
     "outputs_other": "{n} harcanmamış çıktı, {btc} BTC",
     "no_outputs": "Harcanmamış çıktı yok",
     "unreadable": "Sunucunun yanıtları okunamadı. Hiçbir sonuç çıkarılmadı; yeniden deneyin ya da diğer sunucuyu seçin.",
+    "refused": "Bu sunucu bu adresi veremedi (herkese açık sunucular çok fazla çıktısı olan adresleri reddeder): bu sonuç yalnızca adresin kendisinden geliyor.",
     "copied": "Kopyalandı"
   }
 }

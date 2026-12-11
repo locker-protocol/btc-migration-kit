@@ -145,6 +145,7 @@
     "outputs_other": "{n} output belum dibelanjakan, {btc} BTC",
     "no_outputs": "Tidak ada output yang belum dibelanjakan",
     "unreadable": "Jawaban server tidak dapat dibaca. Tidak ada kesimpulan yang diambil; coba lagi atau pilih server yang lain.",
+    "refused": "Server ini tidak dapat memberikan alamat ini (server publik menolak alamat dengan sangat banyak output): hasil ini hanya berasal dari alamat itu sendiri.",
     "copied": "Disalin"
   }
 }

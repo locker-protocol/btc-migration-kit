@@ -26,8 +26,9 @@ import { join, posix } from 'node:path';
 import { KIT_DIR, SITE, WEB_DIR, build, csp, pathOf, renderPage, tree, urlOf } from './build.mjs';
 import { LUCIDE } from './icons.js';
 import { FactsUnreadable, esploraFacts } from './esplora-facts.js';
+import { CANDIDATES, EXCLUDED, ORIGIN, asBrowser, judge } from './servers.mjs';
 import { LANGUAGES, RTL, check, load, single } from './i18n/check.mjs';
-import { chainRows, counts, emptyFacts, groupOf, offlineRows, plural, serverOrigins, typeOf } from './model.js';
+import { SERVERS, chainRows, counts, emptyFacts, groupOf, offlineRows, plural, serverOrigins, typeOf } from './model.js';
 import { NAMES, TYPOGRAPHY } from '../scripts/repo-checks.mjs';
 
 const PKG = join(KIT_DIR, 'wasm', 'pkg');
@@ -49,13 +50,13 @@ function world(overrides = {}) {
   const routes = {
     'blocks/tip/hash': TIP.hash,
     [`block/${TIP.hash}`]: JSON.stringify({ height: TIP.height }),
-    [`address/${P2PKH}`]: JSON.stringify({ chain_stats: { tx_count: 2, spent_txo_count: 1 } }),
+    [`address/${P2PKH}`]: JSON.stringify({ chain_stats: { tx_count: 2, funded_txo_count: 1, spent_txo_count: 1 } }),
     [`address/${P2PKH}/utxo`]: '[]',
     [`address/${P2PKH}/txs/chain`]: JSON.stringify([
       { txid: SPEND.txid, status: { confirmed: true, block_height: SPEND.height }, vin: [{ prevout: { scriptpubkey: spk } }] },
     ]),
     [`tx/${SPEND.txid}/hex`]: SPEND.hex,
-    [`address/${P2WPKH}`]: JSON.stringify({ chain_stats: { tx_count: 0, spent_txo_count: 0 } }),
+    [`address/${P2WPKH}`]: JSON.stringify({ chain_stats: { tx_count: 0, funded_txo_count: 0, spent_txo_count: 0 } }),
     [`address/${P2WPKH}/utxo`]: '[]',
     ...overrides,
   };
@@ -66,6 +67,7 @@ function world(overrides = {}) {
     const value = typeof body === 'function' ? body() : body;
     if (value === undefined) return { ok: false, status: 404, text: async () => '' };
     if (value instanceof Error) throw value;
+    if (typeof value === 'object') return { ok: false, status: value.status, text: async () => 'Too many unspent outputs' };
     return { ok: true, status: 200, text: async () => value };
   };
   return { fetchFn, asked };
@@ -140,6 +142,84 @@ test('CASSANT: failing servers give no facts, a key is refused unrepeated, a mis
   assert.throws(() => renderPage('en', '<p>{{nope}}</p>', '00', '0.8.1'), /no value nope/);
 });
 
+test('CASSANT: an address the server does not give is left out and shown from the address alone; without that consent, with every address failing, or the tip or a transaction failing, nothing is concluded', async () => {
+  const entries = JSON.parse(parse_addresses(`${P2PKH}\n${P2WPKH}`, 'regtest'));
+  const refusing = world({ [`address/${P2PKH}/utxo`]: { status: 400 } });
+  const refused = [];
+  const facts = await esploraFacts({ fetchFn: refusing.fetchFn, base: BASE, network: 'regtest', entries, readAt: '2026-12-11T00:00:00Z', refused });
+  assert.deepEqual(refused, [P2PKH]);
+  // Nothing of the refused address joins the facts: neither its counts nor the spend its history would have named.
+  assert.deepEqual(facts.scripts.map((x) => x.script_pubkey), [entries[1].script_pubkey]);
+  assert.deepEqual([facts.utxos.length, facts.transactions.length], [0, 0]);
+  assert.ok(!refusing.asked.some((u) => u.includes(SPEND.txid)));
+  assert.match(facts.source, /gave nothing for 1 address\(es\), which these facts leave out/);
+  const json = JSON.stringify(facts);
+  const report = JSON.parse(scan_address_list(json, P2WPKH, 'regtest'));
+  const rows = chainRows(itemsOf([P2PKH, P2WPKH]), (a) => classify_address(json, a, 'regtest'), report, refused, (a) => classify_address(emptyFacts('regtest'), a, 'regtest'));
+  assert.deepEqual(rows.map((r) => [r.group, r.refused === true, r.outputs]), [['chain', true, null], ['unknown', false, 0]]);
+  // An address's own request failing in any way leaves it out too: a browser sees a refusal sent
+  // without the CORS header as no answer at all. So do statistics that do not add up (servers that
+  // count transactions but no outputs would make every spend count 0).
+  for (const over of [
+    { [`address/${P2PKH}/utxo`]: new Error('no CORS header') },
+    { [`address/${P2PKH}`]: { status: 429 } },
+    { [`address/${P2PKH}`]: { status: 503 } },
+    { [`address/${P2PKH}`]: JSON.stringify({ chain_stats: { tx_count: 2, funded_txo_count: 0, spent_txo_count: 0 } }) },
+    { [`address/${P2PKH}`]: JSON.stringify({ chain_stats: { tx_count: 2, funded_txo_count: 1, spent_txo_count: 2 } }) },
+  ]) {
+    const out = [];
+    const f = await esploraFacts({ fetchFn: world(over).fetchFn, base: BASE, network: 'regtest', entries, refused: out });
+    assert.deepEqual([out, f.scripts.length], [[P2PKH], 1], JSON.stringify(over).slice(0, 80));
+  }
+  // The same refusal fails the reading when the caller did not ask to leave addresses out; every
+  // address failing, the tip refused, or a transaction unreadable fails it in any case.
+  await assert.rejects(read(refusing.fetchFn, entries), (e) => e instanceof FactsUnreadable && e.message.includes('HTTP 400'));
+  for (const [over, says] of [
+    [{ [`address/${P2PKH}`]: { status: 400 }, [`address/${P2WPKH}`]: { status: 400 } }, 'no address could be read'],
+    [{ 'blocks/tip/hash': { status: 400 } }, 'HTTP 400'],
+    [{ [`tx/${SPEND.txid}/hex`]: { status: 404 } }, 'HTTP 404'],
+  ]) {
+    await assert.rejects(esploraFacts({ fetchFn: world(over).fetchFn, base: BASE, network: 'regtest', entries, refused: [] }), (e) => e instanceof FactsUnreadable && e.message.includes(says), says);
+  }
+  // A mempool instance on an Electrum backend has no txs/chain route: the history comes from txs.
+  const page = [{ txid: SPEND.txid, status: { confirmed: true, block_height: SPEND.height }, vin: [{ prevout: { scriptpubkey: SPEND.prevout_scripts[0] } }] }];
+  const electrum = world({ [`address/${P2PKH}/txs/chain`]: undefined, [`address/${P2PKH}/txs`]: JSON.stringify(page) });
+  const viaTxs = await esploraFacts({ fetchFn: electrum.fetchFn, base: BASE, network: 'regtest', entries, refused: [] });
+  assert.deepEqual(viaTxs.transactions.map((t) => t.txid), [SPEND.txid]);
+  assert.ok(electrum.asked.some((u) => u.endsWith(`address/${P2PKH}/txs`)));
+});
+
+test('DÉRIVÉ: the servers offered are those the server check passes, and its judgement drops each fault met on 2026-12-11', async () => {
+  // Every server offered was tried and none is excluded on purpose.
+  for (const [network, list] of Object.entries(SERVERS)) {
+    for (const s of list) assert.ok(CANDIDATES[network].includes(s.base) && !(s.base in EXCLUDED), s.base);
+  }
+  assert.equal(SERVERS.bitcoin[0].base, 'https://mempool.space/api');
+  // As a browser: an answer without the page's CORS permission is no answer.
+  const answer = (acao) => async () => ({ ok: true, status: 200, headers: new Headers(acao ? { 'access-control-allow-origin': acao } : {}), text: async () => '' });
+  assert.ok(await asBrowser(answer('*'))('u'));
+  assert.ok(await asBrowser(answer(ORIGIN))('u'));
+  await assert.rejects(asBrowser(answer(null))('u'), TypeError);
+  await assert.rejects(asBrowser(answer('https://example.org'))('u'), TypeError);
+  // The judgement, on the cases the real servers showed.
+  const counts = { a: [30, 15], b: [182, 91] };
+  const p = (base, height, c = counts, refused = []) => ({ base, read: true, height, counts: c, refused });
+  const verdicts = judge([
+    p('mempool', 100), p('esplora', 100), p('mirror', 100, counts, ['genesis']),
+    p('one-behind', 99),
+    p('other-chain', 3_183_587, {}, ['a', 'b']),
+    p('ahead-of-all', 106),
+    p('counts-zero', 100, { a: [30, 0], b: [182, 0] }),
+    p('refuses-a', 100, { b: [182, 91] }, ['a']),
+    { base: 'no-cors', read: false, reason: 'tip: no answer' },
+  ], ['genesis']);
+  assert.deepEqual(verdicts.map((v) => [v.base, v.pass]), [
+    ['mempool', true], ['esplora', true], ['mirror', true], ['one-behind', true],
+    ['other-chain', false], ['ahead-of-all', false], ['counts-zero', false], ['refuses-a', false], ['no-cors', false],
+  ]);
+  assert.match(verdicts[4].reason, /most servers give 100/);
+});
+
 test('NEUTRE: two builds are identical, one CSP everywhere, the offline rows fetch nothing', () => {
   const again = join(mkdtempSync(join(tmpdir(), 'bmk-web-test-')), 'dist');
   build(again);
@@ -148,8 +228,9 @@ test('NEUTRE: two builds are identical, one CSP everywhere, the offline rows fet
   for (const [k, v] of FILES) assert.ok(v.equals(second.get(k)), k);
   rmSync(join(again, '..'), { recursive: true, force: true });
   for (const lang of LANGUAGES) assert.ok(page(lang).includes(`content="${csp()}"`), lang);
-  assert.ok(csp().includes(`connect-src 'self' https://blockstream.info https://mempool.space;`));
-  assert.deepEqual(serverOrigins(), ['https://blockstream.info', 'https://mempool.space']);
+  const origins = ['https://blockstream.info', 'https://btcscan.org', 'https://mempool.bitaroo.net', 'https://mempool.ninja', 'https://mempool.space'];
+  assert.ok(csp().includes(`connect-src 'self' ${origins.join(' ')};`));
+  assert.deepEqual(serverOrigins(), origins);
   const facts = emptyFacts('regtest');
   assert.equal(offlineRows(itemsOf([P2WPKH]), (x) => classify_address(facts, x, 'regtest')).length, 1);
 });

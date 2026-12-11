@@ -151,6 +151,7 @@
     "outputs_other": "{n} sorties non dépensées, {btc} BTC",
     "no_outputs": "Aucune sortie non dépensée",
     "unreadable": "Les réponses du serveur n'ont pas pu être lues. Rien n'a été conclu ; réessayez ou choisissez l'autre serveur.",
+    "refused": "Ce serveur n'a pas pu donner cette adresse (les serveurs publics refusent les adresses qui ont de très nombreuses sorties) : ce résultat vient de l'adresse seule.",
     "copied": "Copié"
   }
 }

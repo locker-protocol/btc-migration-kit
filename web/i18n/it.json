@@ -151,6 +151,7 @@
     "outputs_other": "{n} output non spesi, {btc} BTC",
     "no_outputs": "Nessun output non speso",
     "unreadable": "Non è stato possibile leggere le risposte del server. Non è stata tratta alcuna conclusione; riprova o scegli l'altro server.",
+    "refused": "Questo server non ha potuto fornire questo indirizzo (i server pubblici rifiutano gli indirizzi con moltissimi output): questo risultato viene dal solo indirizzo.",
     "copied": "Copiato"
   }
 }

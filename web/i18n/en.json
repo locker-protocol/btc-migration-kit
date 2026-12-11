@@ -148,6 +148,7 @@
     "outputs_other": "{n} unspent outputs, {btc} BTC",
     "no_outputs": "No unspent output",
     "unreadable": "The server's answers could not be read. Nothing was concluded; try again or choose the other server.",
+    "refused": "This server could not give this address (public servers refuse addresses with very many outputs): this result comes from the address alone.",
     "copied": "Copied"
   }
 }
