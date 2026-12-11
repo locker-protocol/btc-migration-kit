@@ -14,6 +14,8 @@ libfuzzer-sys = "0.4"
 bitcoin = { version = "0.32.11", default-features = false, features = ["std"] }
 bmk-core = { path = "../crates/bmk-core" }
 bmk-inputs = { path = "../crates/bmk-inputs" }
+bmk-transport = { path = "../crates/bmk-transport" }
+bmk-psbt = { path = "../crates/bmk-psbt" }
 
 [[bin]]
 name = "facts_json"
@@ -24,6 +26,18 @@ doc = false
 [[bin]]
 name = "inputs"
 path = "fuzz_targets/inputs.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "transport"
+path = "fuzz_targets/transport.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "psbt"
+path = "fuzz_targets/psbt.rs"
 test = false
 doc = false
 

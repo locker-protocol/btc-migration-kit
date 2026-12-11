@@ -9,6 +9,10 @@ members = [
     "crates/bmk-cli",
     "crates/bmk-sources",
     "crates/bmk-wasm",
+    "crates/bmk-transport",
+    "crates/bmk-psbt",
+    "crates/bmk-plan",
+    "crates/bmk-finalize",
 ]
 
 [workspace.package]
@@ -33,6 +37,10 @@ bmk-core = { path = "crates/bmk-core", version = "0.1.0-dev" }
 bmk-inputs = { path = "crates/bmk-inputs", version = "0.1.0-dev" }
 bmk-scan = { path = "crates/bmk-scan", version = "0.1.0-dev" }
 bmk-sources = { path = "crates/bmk-sources", version = "0.1.0-dev" }
+bmk-transport = { path = "crates/bmk-transport", version = "0.1.0-dev" }
+bmk-psbt = { path = "crates/bmk-psbt", version = "0.1.0-dev" }
+bmk-plan = { path = "crates/bmk-plan", version = "0.1.0-dev" }
+bmk-finalize = { path = "crates/bmk-finalize", version = "0.1.0-dev" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

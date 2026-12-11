@@ -1,0 +1,20 @@
+[package]
+name = "bmk-transport"
+description = "PSBT transport for the btc-migration-kit: files, base64 and hex text, animated UR (psbt and crypto-psbt) and BBQr QR codes, with every decoder bounded before it allocates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+bitcoin = { workspace = true }
+ur = "0.5.2"
+bbqr = { version = "0.6.0", default-features = false }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

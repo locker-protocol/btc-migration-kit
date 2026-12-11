@@ -22,6 +22,13 @@ allow = [
     # attribs" (an altered copy must not claim to be the original). Permissive, and compatible with
     # MIT OR Apache-2.0 distribution.
     "MITNFA",
+    # minicbor (a dependency of the ur crate, which reads and writes the UR QR codes of bmk-transport):
+    # the Blue Oak Model License 1.0.0, permissive and OSI-approved, compatible with MIT OR Apache-2.0
+    # distribution.
+    "BlueOak-1.0.0",
+    # zlib-rs (the zlib of flate2, which BBQr uses to compress): the zlib License, permissive and
+    # OSI-approved, compatible with MIT OR Apache-2.0 distribution.
+    "Zlib",
 ]
 confidence-threshold = 0.9
 
