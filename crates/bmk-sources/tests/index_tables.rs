@@ -422,3 +422,57 @@ fn cassant_a_height_past_the_index_or_not_a_number_is_refused() {
     assert_eq!(code, 2);
     assert!(!out.exists(), "nothing written");
 }
+
+fn filter_build_cmd(args: &[&str]) -> (i32, String) {
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_bmk-facts"))
+        .arg("filter-build")
+        .args(args)
+        .output()
+        .expect("run bmk-facts");
+    (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stderr).into_owned())
+}
+
+#[test]
+fn passant_the_filter_of_a_stored_chain_holds_what_its_tables_hold_with_the_publishing_height() {
+    use bmk_sources::filter::FilterFile;
+
+    let index_dir = new_dir("filter-build-index");
+    two_block_chain(&index_dir);
+    let replayed = Store::open(&index_dir).expect("store").replay(Network::Regtest).expect("replay");
+    let entries = replayed.filter_entries();
+    let (k1, s) = (hash160(&key(1)), script());
+    assert_eq!(entries.into_iter().collect::<Vec<_>>(), {
+        let mut v = vec![(Lookup::KeyHash(k1), 1), (Lookup::ScriptHash(hash160(&s)), 1)];
+        v.sort();
+        v
+    });
+
+    let out = new_dir("filter-build-out").with_extension("bmkbf");
+    let _ = std::fs::remove_file(&out);
+    let (i, o) = (index_dir.to_str().expect("path"), out.to_str().expect("path"));
+    let (code, err) = filter_build_cmd(&["--index-dir", i, "--network", "regtest", "--out", o]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("2 entries"), "{err}");
+    let file = FilterFile::from_bytes(&std::fs::read(&out).expect("file")).expect("read");
+    assert_eq!(file.lookup(&Lookup::KeyHash(k1)), Some(1));
+    assert_eq!(file.hash_at(1), Some(replayed.tip.hash));
+    assert_eq!(file.last, 1);
+}
+
+#[test]
+fn cassant_filter_build_refuses_an_existing_file_a_bad_width_and_a_height_past_the_index() {
+    let index_dir = new_dir("filter-build-cassant-index");
+    two_block_chain(&index_dir);
+    let out = new_dir("filter-build-cassant-out").with_extension("bmkbf");
+    let _ = std::fs::remove_file(&out);
+    let (i, o) = (index_dir.to_str().expect("path"), out.to_str().expect("path"));
+    let (code, _) = filter_build_cmd(&["--index-dir", i, "--network", "regtest", "--out", o, "--fp-bits", "12"]);
+    assert_eq!(code, 2);
+    let (code, _) = filter_build_cmd(&["--index-dir", i, "--network", "regtest", "--out", o, "--height", "5"]);
+    assert_eq!(code, 4);
+    assert!(!out.exists(), "nothing written");
+    std::fs::write(&out, "mine").expect("file");
+    let (code, err) = filter_build_cmd(&["--index-dir", i, "--network", "regtest", "--out", o]);
+    assert_eq!(code, 5, "{err}");
+    assert_eq!(std::fs::read_to_string(&out).expect("file"), "mine");
+}

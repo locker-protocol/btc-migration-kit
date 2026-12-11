@@ -53,6 +53,9 @@ what each mode sends, and what you get back.
 `bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/` writes such tables
 yourself, from the local index of `full`, in the format of btc-exposure-index (`--height H` for a
 height of the indexed chain); `tables` then reads them like the published ones.
+`bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf` writes the compact
+filter of the same commitments, for a person without a node; the checker that reads it is not in the
+kit yet.
 
 Examples:
 

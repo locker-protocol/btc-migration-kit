@@ -15,6 +15,11 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
       chain and funded there as the matching type, read from the outputs each input really spends.
       At the index's tip, or at height H of its chain. DIR must be new or empty; SHA256SUMS is
       written last. `tables` reads them back.
+  bmk-facts filter-build --index-dir DIR --network N --out FILE [--height H] [--fp-bits 8|16]
+      Writes the compact filter of the same commitments, from block 0 to the index's tip or to H:
+      a binary fuse filter whose cells hold a fingerprint (8 bits by default) and the height of a
+      block that publishes the commitment, with every block hash. No false negative; a false
+      positive (one in 256 with 8 bits) is shown by reading that one block. FILE must not exist.
   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core's UTXO set (scantxoutset, with the node's cookie file): the unspent outputs at

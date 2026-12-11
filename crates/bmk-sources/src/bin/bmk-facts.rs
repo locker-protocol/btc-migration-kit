@@ -6,6 +6,7 @@
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
 //!   bmk-facts index-tables --index-dir DIR --network N --out DIR [--height H]
+//!   bmk-facts filter-build --index-dir DIR --network N --out FILE [--height H] [--fp-bits 8|16]
 //!   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts tables --tables DIR --facts PATH --out PATH
@@ -32,11 +33,11 @@ use bmk_inputs::descriptors::{
 };
 use bmk_inputs::xpub::parse_xpub;
 use bmk_sources::tables::{self, lookup_kind, IndexTables};
-use bmk_sources::{electrum, full, index, light, network_of_chain, rest, rpc, utxoset, Provenance, Reach};
+use bmk_sources::{electrum, filter, full, index, light, network_of_chain, rest, rpc, utxoset, Provenance, Reach};
 use serde_json::{json, Value};
 
 const USAGE: &str =
-    "usage: bmk-facts light|full|index-sync|index-tables|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -347,6 +348,41 @@ fn run(argv: &[String]) -> Result<(), Failure> {
                 built.pubkey_hash.len(),
                 built.script_hash_20.len(),
                 built.script_hash_32.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        "filter-build" => {
+            let network = a.network()?;
+            let height = match a.opt("height") {
+                Some(h) => Some(h.parse::<u32>().map_err(|_| usage("--height must be a block height"))?),
+                None => None,
+            };
+            let fp_bits = match a.opt("fp-bits").unwrap_or("8") {
+                "8" => 8,
+                "16" => 16,
+                _ => return Err(usage("--fp-bits is 8 or 16")),
+            };
+            let out = PathBuf::from(a.get("out")?);
+            if out.exists() {
+                return Err(Failure(5, format!("{}: exists; the filter is written to a new file", out.display())));
+            }
+            let store = index::Store::open(&PathBuf::from(a.get("index-dir")?)).map_err(source)?;
+            let replayed = store.replay_to(network, height).map_err(source)?;
+            let file = filter::FilterFile::build(network, &replayed.filter_entries(), replayed.hashes.clone(), fp_bits)
+                .map_err(source)?;
+            let bytes = file.to_bytes();
+            let tmp = out.with_extension("tmp");
+            std::fs::write(&tmp, &bytes)
+                .and_then(|()| std::fs::rename(&tmp, &out))
+                .map_err(|e| Failure(5, format!("{}: {e}", out.display())))?;
+            eprintln!(
+                "filter of blocks 0 to {} ({}): {} entries, {}-bit fingerprints, {} bytes, in {}",
+                replayed.tip.height,
+                replayed.tip.hash,
+                file.entries,
+                fp_bits,
+                bytes.len(),
                 out.display()
             );
             Ok(())

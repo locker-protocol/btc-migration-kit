@@ -196,6 +196,12 @@ impl EvidenceIndex {
     pub fn lookups(&self) -> impl Iterator<Item = &Lookup> {
         self.lookups.keys()
     }
+
+    /// Every derived commitment recorded with the sighting kept for it: the disclosure of
+    /// highest precedence and the transaction where it was seen, if known.
+    pub fn sightings(&self) -> impl Iterator<Item = (&Lookup, &Sighting)> {
+        self.lookups.iter()
+    }
 }
 
 impl ChainFacts for EvidenceIndex {

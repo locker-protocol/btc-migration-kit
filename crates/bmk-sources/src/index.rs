@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use bitcoin::{Amount, Block, BlockHash, Network, OutPoint, Script, ScriptBuf, Transaction, Txid};
-use bmk_core::facts::{ChainTip, History, TxRef};
+use bmk_core::facts::{ChainTip, History, Lookup, TxRef};
 use bmk_core::EvidenceIndex;
 
 use crate::rest::{parse_spent_txouts, Rest};
@@ -51,6 +51,8 @@ pub struct Spends {
 /// The chain replayed from the stored blocks.
 pub struct Replayed {
     pub tip: ChainTip,
+    /// The hash of every replayed block, from height 0 to the tip.
+    pub hashes: Vec<BlockHash>,
     pub evidence: EvidenceIndex,
     pub spends: BTreeMap<ScriptBuf, Spends>,
     pub tx_counts: BTreeMap<ScriptBuf, u64>,
@@ -78,6 +80,18 @@ impl Replayed {
             }
         }
         build_tables(self.evidence.lookups(), &funded)
+    }
+
+    /// The entries of the compact filter of the replayed chain: the commitments the tables hold,
+    /// each with the height of a block that publishes it (see [`crate::filter`]).
+    pub fn filter_entries(&self) -> BTreeMap<Lookup, u32> {
+        let built = self.tables();
+        let held = |l: &Lookup| match l {
+            Lookup::KeyHash(h) | Lookup::WrappedKeyHash(h) => built.pubkey_hash.contains(h),
+            Lookup::ScriptHash(h) | Lookup::WrappedScriptHash(h) => built.script_hash_20.contains(h),
+            Lookup::ScriptSha256(h) | Lookup::TapNode(h) => built.script_hash_32.contains(h),
+        };
+        self.evidence.sightings().filter(|(l, _)| held(l)).filter_map(|(l, s)| s.at.map(|at| (*l, at.height))).collect()
     }
 }
 
@@ -225,6 +239,7 @@ impl Store {
         let tip = ChainTip { height: last as u32, hash: self.chain[last] };
         let mut r = Replayed {
             tip,
+            hashes: self.chain[..=last].to_vec(),
             evidence: EvidenceIndex::new(network, tip, History::Complete, false),
             spends: BTreeMap::new(),
             tx_counts: BTreeMap::new(),

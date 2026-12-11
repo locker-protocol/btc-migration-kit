@@ -104,6 +104,7 @@ bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file w
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
+bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf [--height H] [--fp-bits 8|16]
 ```
 
 * `full`: Bitcoin Core 30 or later with `-rest=1`. A local index of every block of the best chain
@@ -128,6 +129,13 @@ bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--hei
   published ones. On a regtest chain with a reorganisation, the three files are byte for byte those
   of btc-exposure-index's scanner (`regtest/tables-diff.sh`). btc-exposure-index stays the reference
   for its snapshot at block 975,019; a mainnet rebuild with this command has not been compared yet.
+* `filter-build`: writes the compact filter of the same commitments, from block 0 to the index's
+  tip or to `--height`, for a person without a node: a binary fuse filter (Graf and Lemire, 2022)
+  whose cells hold an 8-bit (or 16-bit) fingerprint and the height of a block that publishes the
+  commitment, with every block hash so that the block read to confirm a hit can be checked. No
+  false negative; a false positive (one in 256 with 8 bits) is shown by reading that one block.
+  The format is described in `crates/bmk-sources/src/filter.rs`. The checker that reads it, the
+  per-block updates and the publisher's signature are not in the kit yet.
 
 * `--xpub` with a plain `xpub` scans the four usual single-key types (`pkh`, `sh(wpkh)`, `wpkh`,
   `tr`); a `ypub` scans `sh(wpkh)` and a `zpub` scans `wpkh`; each covers the receive and change
