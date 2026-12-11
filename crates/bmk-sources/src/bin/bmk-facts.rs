@@ -6,8 +6,10 @@
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
 //!   bmk-facts index-tables --index-dir DIR --network N --out DIR [--height H]
-//!   bmk-facts filter-build --index-dir DIR --network N --out FILE [--height H] [--fp-bits 8|16]
-//!   bmk-facts filter --filter FILE --facts PATH (--need | (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH)
+//!   bmk-facts filter-build --index-dir DIR --network N --out FILE [--from F] [--height H] [--fp-bits 8|16]
+//!   bmk-facts filter-manifest --dir DIR --file NAME... --secret-key-file PATH
+//!   bmk-facts filter (--filter FILE... | --manifest PATH --publisher-key KEY) --facts PATH
+//!                    (--need | (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH)
 //!   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts tables --tables DIR --facts PATH --out PATH
@@ -34,11 +36,13 @@ use bmk_inputs::descriptors::{
 };
 use bmk_inputs::xpub::parse_xpub;
 use bmk_sources::tables::{self, lookup_kind, IndexTables};
-use bmk_sources::{electrum, filter, full, index, light, network_of_chain, rest, rpc, utxoset, Provenance, Reach};
+use bmk_sources::{
+    electrum, filter, full, index, light, manifest, network_of_chain, rest, rpc, utxoset, Provenance, Reach,
+};
 use serde_json::{json, Value};
 
 const USAGE: &str =
-    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+    "usage: bmk-facts light|full|index-sync|index-tables|filter-build|filter-manifest|filter|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -205,22 +209,39 @@ fn filter_check(a: &Args) -> Result<(), Failure> {
     use bitcoin::hex::DisplayHex;
     use bmk_sources::filter_check::{self, Found};
 
-    let path = a.get("filter")?;
-    let bytes = std::fs::read(path).map_err(|e| input(format!("cannot read the filter: {e}")))?;
-    let filter = filter::FilterFile::from_bytes(&bytes).map_err(|e| input(format!("filter refused: {e}")))?;
+    let filter = match (a.opt("manifest"), a.all("filter")) {
+        (Some(m), []) => {
+            let key = manifest::parse_publisher_key(a.get("publisher-key")?).map_err(usage)?;
+            manifest::load_set(Path::new(m), &key).map_err(|e| input(format!("filter refused: {e}")))?
+        }
+        (None, paths) if !paths.is_empty() => {
+            let mut files = Vec::with_capacity(paths.len());
+            for p in paths {
+                let bytes = std::fs::read(p).map_err(|e| input(format!("cannot read the filter: {e}")))?;
+                files.push(filter::FilterFile::from_bytes(&bytes).map_err(|e| input(format!("filter refused: {e}")))?);
+            }
+            filter::FilterSet::new(files).map_err(|e| input(format!("filter refused: {e}")))?
+        }
+        _ => {
+            return Err(usage(
+                "give --filter FILE (base first, then its updates) or --manifest PATH --publisher-key KEY",
+            ))
+        }
+    };
     let text = read_text(a.get("facts")?, MAX_FACTS_BYTES, "facts file")?;
     let parsed = parse_facts(&text).map_err(|e| input(format!("facts refused: {e}")))?;
-    if parsed.meta.network != filter.network {
+    if parsed.meta.network != filter.network() {
         return Err(input("the filter and the facts are not of the same network"));
     }
     let tip = parsed.meta.tip;
-    if tip.height < filter.last {
+    if tip.height < filter.last() {
         return Err(source(format!(
             "the filter covers blocks 0 to {}, past the facts' tip at {}: read the facts at or above the filter's last block",
-            filter.last, tip.height
+            filter.last(),
+            tip.height
         )));
     }
-    if tip.height == filter.last && filter.hash_at(tip.height) != Some(tip.hash) {
+    if tip.height == filter.last() && filter.hash_at(tip.height) != Some(tip.hash) {
         return Err(source("the facts' tip is not the filter's last block: they are not the same chain"));
     }
     let mut scripts = std::collections::BTreeSet::new();
@@ -305,9 +326,10 @@ fn filter_check(a: &Args) -> Result<(), Failure> {
         }
     }
     let note = format!(
-        "compact filter of blocks 0 to {} ({}): {} hit(s), {} confirmed, {} false positive(s), {} block(s) read by hash",
-        filter.last,
-        filter.hash_at(filter.last).map_or_else(String::new, |h| h.to_string()),
+        "compact filter of blocks 0 to {} ({}, {} file(s)): {} hit(s), {} confirmed, {} false positive(s), {} block(s) read by hash",
+        filter.last(),
+        filter.hash_at(filter.last()).map_or_else(String::new, |h| h.to_string()),
+        filter.files().len(),
         hits.len() + outside.len(),
         checked.found.len(),
         checked.false_positives.len(),
@@ -497,22 +519,84 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             if out.exists() {
                 return Err(Failure(5, format!("{}: exists; the filter is written to a new file", out.display())));
             }
+            let from = match a.opt("from") {
+                Some(h) => h.parse::<u32>().map_err(|_| usage("--from must be a block height"))?,
+                None => 0,
+            };
             let store = index::Store::open(&PathBuf::from(a.get("index-dir")?)).map_err(source)?;
             let replayed = store.replay_to(network, height).map_err(source)?;
-            let file = filter::FilterFile::build(network, &replayed.filter_entries(), replayed.hashes.clone(), fp_bits)
-                .map_err(source)?;
+            if from > replayed.tip.height {
+                return Err(usage(format!("--from {from} is past the last block, {}", replayed.tip.height)));
+            }
+            // The commitments held from block `from` on: all of them for a base file.
+            let entries: BTreeMap<bmk_core::Lookup, u32> = replayed
+                .filter_entries_held()
+                .into_iter()
+                .filter(|(_, (_, held))| *held >= from)
+                .map(|(l, (published, _))| (l, published))
+                .collect();
+            let hashes = replayed.hashes[from as usize..].to_vec();
+            let file = if from == 0 {
+                filter::FilterFile::build(network, &entries, hashes, fp_bits)
+            } else {
+                filter::FilterFile::build_update(
+                    network,
+                    &entries,
+                    from,
+                    replayed.hashes[from as usize - 1],
+                    hashes,
+                    fp_bits,
+                )
+            }
+            .map_err(source)?;
             let bytes = file.to_bytes();
             let tmp = out.with_extension("tmp");
             std::fs::write(&tmp, &bytes)
                 .and_then(|()| std::fs::rename(&tmp, &out))
                 .map_err(|e| Failure(5, format!("{}: {e}", out.display())))?;
             eprintln!(
-                "filter of blocks 0 to {} ({}): {} entries, {}-bit fingerprints, {} bytes, in {}",
+                "filter of blocks {} to {} ({}): {} entries, {}-bit fingerprints, {} bytes, in {}",
+                from,
                 replayed.tip.height,
                 replayed.tip.hash,
                 file.entries,
                 fp_bits,
                 bytes.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        "filter-manifest" => {
+            let dir = PathBuf::from(a.get("dir")?);
+            let names = a.all("file");
+            if names.is_empty() {
+                return Err(usage("--file NAME, once per file of the set, base first"));
+            }
+            let secret = manifest::read_secret_key(Path::new(a.get("secret-key-file")?)).map_err(input)?;
+            let mut files = Vec::with_capacity(names.len());
+            let mut listed = Vec::with_capacity(names.len());
+            for name in names {
+                let bytes = std::fs::read(dir.join(name)).map_err(|e| input(format!("{name}: {e}")))?;
+                let file = filter::FilterFile::from_bytes(&bytes).map_err(|e| input(format!("{name}: {e}")))?;
+                listed.push(manifest::ManifestFile::of(name, &bytes, &file).map_err(input)?);
+                files.push(file);
+            }
+            let set = filter::FilterSet::new(files).map_err(input)?;
+            let doc = manifest::Manifest { network: set.network(), files: listed };
+            let bytes = doc.to_bytes();
+            let signature = manifest::sign(&bytes, &secret);
+            let out = dir.join("manifest.json");
+            let sig = dir.join("manifest.json.sig");
+            std::fs::write(&out, &bytes)
+                .and_then(|()| {
+                    std::fs::write(&sig, format!("{}\n", bitcoin::hex::DisplayHex::to_lower_hex_string(&signature[..])))
+                })
+                .map_err(|e| Failure(5, format!("{}: {e}", out.display())))?;
+            eprintln!(
+                "manifest of {} file(s), blocks 0 to {}, signed by {}, in {}",
+                doc.files.len(),
+                set.last(),
+                manifest::public_key(&secret),
                 out.display()
             );
             Ok(())

@@ -105,6 +105,9 @@ bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --ne
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
 bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
 bmk-facts filter-build --index-dir index/ --network bitcoin --out filter.bmkbf [--height H] [--fp-bits 8|16]
+bmk-facts filter-build --index-dir index/ --network bitcoin --from F --out update.bmkbf
+bmk-facts filter-manifest --dir published/ --file base.bmkbf --file update.bmkbf --secret-key-file key.hex
+bmk-facts filter --manifest published/manifest.json --publisher-key KEY --facts facts.json --need
 bmk-facts filter --filter filter.bmkbf --facts facts.json --need
 bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ --out facts-filter.json
 ```
@@ -145,8 +148,19 @@ bmk-facts filter --filter filter.bmkbf --facts facts.json --blocks-dir blocks/ -
   `curl -o blocks/<hash>.bin https://mempool.space/api/block/<hash>/raw`: only block hashes leave
   the machine, and the kit opens no connection of its own (`--rest` reads them from a node). A block
   is used only if it hashes to the filter's hash, has the filter's parent, and its Merkle root and
-  witness commitment hold. A false positive adds nothing. The per-block updates of the filter and the
-  publisher's signature are not in the kit yet.
+  witness commitment hold. A false positive adds nothing.
+* Updates and the publisher's signature: `filter-build --from F` writes an update, the commitments
+  held from block F on (published and funded as the matching type), anchored on the hash of block
+  F-1; a commitment published long before the output that pays it enters the update of that
+  payment, with the height of the block that published it. `filter-manifest` lists a base and its
+  updates (each file's range, last block hash, size and SHA-256) in `manifest.json` and signs it
+  with a BIP 340 key (`manifest.json.sig`; the key file must be readable by its owner only, and the
+  key is never printed). `filter --manifest ... --publisher-key KEY` checks the signature against
+  the key given, then each file's size and SHA-256, then each header against the manifest, then that
+  the files form one chain (base from block 0, each update anchored on the file before it), before
+  any lookup. After a reorganisation, a publisher signs a new manifest with new updates from the
+  fork point; an update of a replaced block does not chain. `--filter` also takes a base and its
+  updates, unsigned, in order.
 
 * `--xpub` with a plain `xpub` scans the four usual single-key types (`pkh`, `sh(wpkh)`, `wpkh`,
   `tr`); a `ypub` scans `sh(wpkh)` and a `zpub` scans `wpkh`; each covers the receive and change

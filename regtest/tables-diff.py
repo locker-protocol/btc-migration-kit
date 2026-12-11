@@ -123,6 +123,16 @@ def filter_checks(run, expected, c):
     log = (run / "filter.log").read_text()
     c.check("DERIVE: the checker read exactly the blocks --need named", f"{len(need)} block(s) read" in log)
 
+    single = json.loads((run / "facts-filter.json").read_text())
+    signed = json.loads((run / "facts-manifest.json").read_text())
+    members = ("published_keys", "revealed_scripts", "revealed_leaves")
+    same = all(sorted(map(json.dumps, single.get(m, []))) == sorted(map(json.dumps, signed.get(m, []))) for m in members)
+    update = json.loads(json.dumps([l for l in (run / "update.log").read_text().splitlines() if "entries" in l]))
+    c.check("NEUTRE: a signed base and update give the facts of the single filter, entry for entry",
+            same and "2 file(s)" in signed["source"])
+    c.check("DERIVE: the update is not empty: part of the evidence comes from it", bool(update)
+            and " 0 entries" not in update[0])
+
 
 def compare(run, height):
     run = pathlib.Path(run)

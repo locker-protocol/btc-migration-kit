@@ -14,7 +14,7 @@ use bmk_core::hashes::hash160;
 use bmk_core::leaf::RevealedLeaf;
 use bmk_core::Lookup;
 use bmk_inputs::descriptors::parse_descriptor;
-use bmk_sources::filter::FilterFile;
+use bmk_sources::filter::{FilterFile, FilterSet};
 use bmk_sources::filter_check::{block_evidence, Found};
 use bmk_sources::index::Store;
 use common::*;
@@ -296,7 +296,9 @@ fn cassant_a_block_changed_under_its_header_or_a_forged_list_is_refused_before_a
     use bmk_sources::filter_check::check_block;
 
     let s = setup("filter-check-tampered", &[]);
-    let filter = FilterFile::from_bytes(&std::fs::read(&s.filter).expect("filter")).expect("read");
+    let filter =
+        FilterSet::new(vec![FilterFile::from_bytes(&std::fs::read(&s.filter).expect("filter")).expect("read")])
+            .expect("set");
     let bytes = std::fs::read(s.blocks.join(format!("{}.bin", s.tip))).expect("block 1");
     check_block(&filter, 1, &bytes).expect("the block as the node gave it");
 
@@ -315,8 +317,9 @@ fn cassant_a_block_changed_under_its_header_or_a_forged_list_is_refused_before_a
     assert!(check_block(&filter, 1, &serialize(&b)).unwrap_err().contains("witness commitment"));
 
     // A list whose block 0 is not block 1's parent.
-    let mut forged = filter.clone();
+    let mut forged = filter.files()[0].clone();
     forged.hashes[0] = BlockHash::all_zeros();
+    let forged = FilterSet::new(vec![forged]).expect("set");
     assert!(check_block(&forged, 1, &bytes).unwrap_err().contains("parent"));
     // And bytes that are not one block.
     assert!(check_block(&filter, 1, &bytes[..bytes.len() - 1]).unwrap_err().contains("not one block"));

@@ -12,7 +12,8 @@
 # The compact filter is checked on the same chain: built at H with `bmk-facts filter-build`, it
 # joins facts read from the node's UTXO set (`bmk-facts utxos`: no history), each hit confirmed by
 # the block the filter names, read over REST (`bmk-facts filter`); `bmk scan` then classifies both
-# sets of facts. The container, its volume and the copied cookie are removed at the end
+# sets of facts. The same filter, split into a base and an update and listed in a manifest signed
+# with a throwaway key, must give the same facts. The container, its volume and the copied cookie are removed at the end
 # (KIT_KEEP=1 keeps the container).
 #
 #   KIT_DIFF_DATA=/some/work/dir BTC_INDEXER=/path/to/btc-indexer sh regtest/tables-diff.sh
@@ -104,6 +105,24 @@ for m in utxos filter; do
     "$BMK" scan --network regtest --facts "$OUT/facts-$m.json" --descriptor-file "$DESC" \
         --out "$OUT/report-$m.json" 2>"$OUT/scan-$m.log" || fail "bmk scan refused the $m facts"
 done
+# The same filter as a base and an update, listed in a manifest signed with a throwaway key.
+SPLIT=$((H - 15))
+PUB=$OUT/published
+mkdir -p "$PUB"
+"$FACTS" filter-build --index-dir "$OUT/index" --network regtest --height "$((SPLIT - 1))" --out "$PUB/base.bmkbf" \
+    2>"$OUT/base.log" || fail "filter-build of the base: $(tail -1 "$OUT/base.log")"
+"$FACTS" filter-build --index-dir "$OUT/index" --network regtest --from "$SPLIT" --height "$H" \
+    --out "$PUB/update.bmkbf" 2>"$OUT/update.log" || fail "filter-build of the update: $(tail -1 "$OUT/update.log")"
+KEY=$OUT/publisher-key.hex
+(umask 077 && python3 -I -c 'import os; print(os.urandom(32).hex())' >"$KEY")
+"$FACTS" filter-manifest --dir "$PUB" --file base.bmkbf --file update.bmkbf --secret-key-file "$KEY" \
+    2>"$OUT/manifest.log" || fail "filter-manifest: $(tail -1 "$OUT/manifest.log")"
+rm -f "$KEY"
+PUBLISHER=$(sed -n 's/.* signed by \([0-9a-f]\{64\}\),.*/\1/p' "$OUT/manifest.log")
+[ -n "$PUBLISHER" ] || fail "the manifest log names no publisher key"
+"$FACTS" filter --manifest "$PUB/manifest.json" --publisher-key "$PUBLISHER" --facts "$OUT/facts-utxos.json" \
+    --rest "$REST" --out "$OUT/facts-manifest.json" 2>"$OUT/filter-manifest.log" ||
+    fail "filter --manifest: $(tail -1 "$OUT/filter-manifest.log")"
 rm -f "$COOKIE"
 cli stop >/dev/null
 docker wait "$CORE" >/dev/null

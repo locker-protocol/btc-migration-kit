@@ -82,29 +82,73 @@ impl Replayed {
         build_tables(self.evidence.lookups(), &funded)
     }
 
-    /// The entries of the compact filter of the replayed chain, each with the height of a block
-    /// that publishes it (see [`crate::filter`]): the commitments the tables hold, and also the
-    /// leaf and branch hashes funded as the root of a P2MR output (witness version 2, 32 bytes),
-    /// which the tables' format leaves out.
-    pub fn filter_entries(&self) -> BTreeMap<Lookup, u32> {
-        let built = self.tables();
-        let mut p2mr_roots = std::collections::BTreeSet::new();
-        for (_, tx, _) in self.txs.values() {
+    /// The entries of the compact filter of the replayed chain (see [`crate::filter`]): the
+    /// commitments the tables hold, and also the leaf and branch hashes funded as the root of a
+    /// P2MR output (witness version 2, 32 bytes), which the tables' format leaves out. Each comes
+    /// with two heights: the first block that published it, which the filter stores so that a hit
+    /// is confirmed by reading that block, and the block from which it is held, published and
+    /// funded as the matching type, which decides the file of a set it belongs to.
+    pub fn filter_entries_held(&self) -> BTreeMap<Lookup, (u32, u32)> {
+        fn earliest<K: Ord>(map: &mut BTreeMap<K, u32>, k: K, h: u32) {
+            let e = map.entry(k).or_insert(h);
+            *e = (*e).min(h);
+        }
+        let mut key: BTreeMap<[u8; 20], u32> = BTreeMap::new();
+        let mut sh: BTreeMap<[u8; 20], u32> = BTreeMap::new();
+        let mut wsh: BTreeMap<[u8; 32], u32> = BTreeMap::new();
+        let mut mr: BTreeMap<[u8; 32], u32> = BTreeMap::new();
+        for (height, tx, _) in self.txs.values() {
             for out in &tx.output {
-                if let [0x52, 0x20, root @ ..] = out.script_pubkey.as_bytes() {
-                    if let Ok(root) = <[u8; 32]>::try_from(root) {
-                        p2mr_roots.insert(root);
+                match out.script_pubkey.as_bytes() {
+                    [0x76, 0xa9, 0x14, p @ .., 0x88, 0xac] | [0x00, 0x14, p @ ..] => {
+                        if let Ok(p) = <[u8; 20]>::try_from(p) {
+                            earliest(&mut key, p, *height);
+                        }
                     }
+                    [0xa9, 0x14, p @ .., 0x87] => {
+                        if let Ok(p) = <[u8; 20]>::try_from(p) {
+                            earliest(&mut sh, p, *height);
+                        }
+                    }
+                    [0x00, 0x20, p @ ..] => {
+                        if let Ok(p) = <[u8; 32]>::try_from(p) {
+                            earliest(&mut wsh, p, *height);
+                        }
+                    }
+                    [0x52, 0x20, p @ ..] => {
+                        if let Ok(p) = <[u8; 32]>::try_from(p) {
+                            earliest(&mut mr, p, *height);
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
-        let held = |l: &Lookup| match l {
-            Lookup::KeyHash(h) | Lookup::WrappedKeyHash(h) => built.pubkey_hash.contains(h),
-            Lookup::ScriptHash(h) | Lookup::WrappedScriptHash(h) => built.script_hash_20.contains(h),
-            Lookup::ScriptSha256(h) => built.script_hash_32.contains(h),
-            Lookup::TapNode(h) => built.script_hash_32.contains(h) || p2mr_roots.contains(h),
+        let funded_at = |l: &Lookup| -> Option<u32> {
+            match l {
+                Lookup::KeyHash(h) => key.get(h).copied(),
+                Lookup::WrappedKeyHash(h) | Lookup::ScriptHash(h) | Lookup::WrappedScriptHash(h) => sh.get(h).copied(),
+                Lookup::ScriptSha256(h) => wsh.get(h).copied(),
+                Lookup::TapNode(h) => match (wsh.get(h), mr.get(h)) {
+                    (Some(a), Some(b)) => Some(*a.min(b)),
+                    (a, b) => a.or(b).copied(),
+                },
+            }
         };
-        self.evidence.sightings().filter(|(l, _)| held(l)).filter_map(|(l, s)| s.at.map(|at| (*l, at.height))).collect()
+        self.evidence
+            .sightings()
+            .filter_map(|(l, s)| {
+                let published = s.at?.height;
+                let funded = funded_at(l)?;
+                Some((*l, (published, published.max(funded))))
+            })
+            .collect()
+    }
+
+    /// The entries of the base filter of the replayed chain: each commitment held at its tip, with
+    /// the first block that published it.
+    pub fn filter_entries(&self) -> BTreeMap<Lookup, u32> {
+        self.filter_entries_held().into_iter().map(|(l, (published, _))| (l, published)).collect()
     }
 }
 

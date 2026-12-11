@@ -11,6 +11,10 @@
 //! Smaller Than Xor Filters", 2022), about 1.125 cells per entry for large sets. Each cell holds
 //! `fingerprint | height << fp_bits`, the XOR of a key's three cells giving back its own.
 //!
+//! A publisher keeps a filter current with updates: a file of the commitments that became held
+//! in a range of blocks, anchored on the last block of the file before it ([`FilterSet`]), and lists
+//! the files in a manifest it signs ([`crate::manifest`]).
+//!
 //! A commitment's key is the first 8 bytes, little-endian, of
 //! `SHA256(salt (8 bytes, little-endian) || kind (1 byte) || commitment)`. Distinct commitments can
 //! share a 64-bit key (about one chance in six among the 2.4 billion of the main network): the
@@ -26,8 +30,9 @@
 //! | salt, seed | 8 + 8 |
 //! | segment length, segment count length, array length | 4 + 4 + 4 |
 //! | entries | 8 |
-//! | last height (the filter covers blocks 0 to it) | 4 |
-//! | the hash of each block, 0 to the last | 32 each |
+//! | first and last height of the blocks covered (first is 0 for a base file) | 4 + 4 |
+//! | for an update, the hash of the block below its first (the anchor) | 32 |
+//! | the hash of each block, first to last | 32 each |
 //! | the cells, `(fp_bits + height_bits) / 8` bytes each | |
 
 use std::collections::BTreeMap;
@@ -222,41 +227,72 @@ impl FuseTable {
     }
 }
 
-/// The compact filter of a chain from its first block to `last`.
+/// A compact filter file. A base file covers blocks 0 to `last`; an update covers `first` to `last`
+/// and is anchored on the hash of block `first - 1`, the last block of the file before it. Each
+/// file holds the commitments that became held in its range: published and funded as the matching
+/// type, by its last block and not before its first. The height stored with a commitment is the
+/// block that published it, which can lie in an earlier file of the set (a key published long
+/// before an output paid it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilterFile {
     pub network: Network,
     pub salt: u64,
     pub entries: u64,
+    pub first: u32,
     pub last: u32,
+    /// The hash of block `first - 1`, for an update; `None` for a base file.
+    pub anchor: Option<BlockHash>,
+    /// The hash of each block from `first` to `last`.
     pub hashes: Vec<BlockHash>,
     pub table: FuseTable,
 }
 
 impl FilterFile {
-    /// Builds the filter of `entries` (each commitment with the height of a block that publishes
-    /// it) for a chain whose block hashes, from height 0, are `hashes`.
+    /// Builds the base filter of `entries` (each commitment with the height of a block that
+    /// publishes it) for a chain whose block hashes, from height 0, are `hashes`.
     pub fn build(
         network: Network,
         entries: &BTreeMap<Lookup, u32>,
         hashes: Vec<BlockHash>,
         fp_bits: u8,
     ) -> Result<FilterFile, String> {
-        Self::build_keyed(network, entries, hashes, fp_bits, lookup_key)
+        Self::build_keyed(network, entries, 0, None, hashes, fp_bits, lookup_key)
     }
 
-    /// [`Self::build`] with another key function, so that a test can make two commitments share
-    /// a key under one salt. The file is read with [`lookup_key`] only.
+    /// Builds the update of blocks `first` to `first + hashes.len() - 1`, anchored on `anchor`,
+    /// the hash of block `first - 1`.
+    pub fn build_update(
+        network: Network,
+        entries: &BTreeMap<Lookup, u32>,
+        first: u32,
+        anchor: BlockHash,
+        hashes: Vec<BlockHash>,
+        fp_bits: u8,
+    ) -> Result<FilterFile, String> {
+        if first == 0 {
+            return Err("an update starts after block 0".into());
+        }
+        Self::build_keyed(network, entries, first, Some(anchor), hashes, fp_bits, lookup_key)
+    }
+
+    /// [`Self::build`] and [`Self::build_update`] with another key function, so that a test can
+    /// make two commitments share a key under one salt. The file is read with [`lookup_key`] only.
     #[doc(hidden)]
     pub fn build_keyed(
         network: Network,
         entries: &BTreeMap<Lookup, u32>,
+        first: u32,
+        anchor: Option<BlockHash>,
         hashes: Vec<BlockHash>,
         fp_bits: u8,
         key: impl Fn(u64, &Lookup) -> u64,
     ) -> Result<FilterFile, String> {
-        let last = u32::try_from(hashes.len().checked_sub(1).ok_or("the filter needs at least one block")?)
-            .map_err(|_| "too many blocks".to_string())?;
+        let count = u32::try_from(hashes.len()).map_err(|_| "too many blocks".to_string())?;
+        let last =
+            count.checked_sub(1).and_then(|n| first.checked_add(n)).ok_or("the filter needs at least one block")?;
+        if (first == 0) != anchor.is_none() {
+            return Err("a base file has no anchor, an update has one".into());
+        }
         if let Some((lookup, h)) = entries.iter().find(|(_, h)| **h > last) {
             return Err(format!("{lookup:?} is said published at height {h}, past the filter's last block {last}"));
         }
@@ -269,7 +305,7 @@ impl FilterFile {
                 continue;
             }
             let table = FuseTable::build(&keys, &values, fp_bits)?;
-            return Ok(FilterFile { network, salt, entries: keys.len() as u64, last, hashes, table });
+            return Ok(FilterFile { network, salt, entries: keys.len() as u64, first, last, anchor, hashes, table });
         }
         Err(format!("no salt among {SALT_TRIES} gives distinct keys"))
     }
@@ -279,14 +315,15 @@ impl FilterFile {
         self.table.get(lookup_key(self.salt, lookup))
     }
 
-    /// The hash of the block at `height`, if the filter covers it.
+    /// The hash of the block at `height`, if the file covers it.
     pub fn hash_at(&self, height: u32) -> Option<BlockHash> {
-        self.hashes.get(height as usize).copied()
+        let i = height.checked_sub(self.first)?;
+        self.hashes.get(i as usize).copied()
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out =
-            Vec::with_capacity(64 + 32 * self.hashes.len() + self.table.cells.len() * self.table.cell_bytes());
+            Vec::with_capacity(96 + 32 * self.hashes.len() + self.table.cells.len() * self.table.cell_bytes());
         out.extend_from_slice(MAGIC);
         let name = network_name(self.network).as_bytes();
         out.push(name.len() as u8);
@@ -299,7 +336,11 @@ impl FilterFile {
         out.extend_from_slice(&self.table.segment_count_length.to_le_bytes());
         out.extend_from_slice(&(self.table.cells.len() as u32).to_le_bytes());
         out.extend_from_slice(&self.entries.to_le_bytes());
+        out.extend_from_slice(&self.first.to_le_bytes());
         out.extend_from_slice(&self.last.to_le_bytes());
+        if let Some(anchor) = &self.anchor {
+            out.extend_from_slice(anchor.as_byte_array());
+        }
         for h in &self.hashes {
             out.extend_from_slice(h.as_byte_array());
         }
@@ -339,12 +380,18 @@ impl FilterFile {
         let segment_count_length = u32_at(take(4)?);
         let array_length = u32_at(take(4)?);
         let entries = u64_at(take(8)?);
+        let first = u32_at(take(4)?);
         let last = u32_at(take(4)?);
         let size = u32::try_from(entries).map_err(|_| "filter file: entry count")?;
         if (segment_length, segment_count_length, array_length) != geometry(size) {
             return Err("filter file: the table's geometry is not the one of its entry count".into());
         }
-        let blocks = (last as usize).checked_add(1).ok_or("filter file: last height")?;
+        if last < first {
+            return Err("filter file: its last block is below its first".into());
+        }
+        let anchor =
+            if first > 0 { Some(BlockHash::from_byte_array(take(32)?.try_into().expect("32 bytes"))) } else { None };
+        let blocks = (last - first) as usize + 1;
         let mut hashes = Vec::with_capacity(blocks.min(1 << 24));
         for _ in 0..blocks {
             hashes.push(BlockHash::from_byte_array(take(32)?.try_into().expect("32 bytes")));
@@ -363,6 +410,65 @@ impl FilterFile {
             })
             .collect();
         let table = FuseTable { seed, segment_length, segment_count_length, fp_bits, cells };
-        Ok(FilterFile { network, salt, entries, last, hashes, table })
+        Ok(FilterFile { network, salt, entries, first, last, anchor, hashes, table })
+    }
+}
+
+/// A base file and the updates that follow it, checked to form one chain: the base covers block
+/// 0, each update starts at the block after the file before it and is anchored on that file's last
+/// block, all of one network.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilterSet {
+    files: Vec<FilterFile>,
+}
+
+impl FilterSet {
+    pub fn new(files: Vec<FilterFile>) -> Result<FilterSet, String> {
+        let base = files.first().ok_or("a filter set needs a base file")?;
+        if base.first != 0 {
+            return Err("the first file of a set must be a base file, from block 0".into());
+        }
+        for pair in files.windows(2) {
+            let (before, after) = (&pair[0], &pair[1]);
+            if after.network != base.network {
+                return Err("the files of a set are not all of one network".into());
+            }
+            if after.first != before.last + 1 {
+                return Err(format!(
+                    "an update starts at block {}, the file before it ends at {}",
+                    after.first, before.last
+                ));
+            }
+            if after.anchor != before.hashes.last().copied() {
+                return Err(format!(
+                    "the update from block {} is anchored on another block {} than the file before it ends with",
+                    after.first, before.last
+                ));
+            }
+        }
+        Ok(FilterSet { files })
+    }
+
+    pub fn files(&self) -> &[FilterFile] {
+        &self.files
+    }
+
+    pub fn network(&self) -> Network {
+        self.files[0].network
+    }
+
+    /// The last block the set covers.
+    pub fn last(&self) -> u32 {
+        self.files[self.files.len() - 1].last
+    }
+
+    /// The hash of the block at `height`, if the set covers it.
+    pub fn hash_at(&self, height: u32) -> Option<BlockHash> {
+        self.files.iter().find_map(|f| f.hash_at(height))
+    }
+
+    /// The height each file stores with `lookup`, for the files that report it present.
+    pub fn lookup(&self, lookup: &Lookup) -> Vec<u32> {
+        self.files.iter().filter_map(|f| f.lookup(lookup)).collect()
     }
 }

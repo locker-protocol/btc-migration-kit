@@ -151,7 +151,7 @@ fn derive_size_keys_and_salt_are_those_of_the_format() {
     let e = entries(n, 5, 0);
     let file = FilterFile::build(Network::Bitcoin, &e, hashes(1), 8).expect("built");
     let bytes = file.to_bytes();
-    let header = 8 + 1 + "bitcoin".len() + 2 + 16 + 12 + 8 + 4;
+    let header = 8 + 1 + "bitcoin".len() + 2 + 16 + 12 + 8 + 4 + 4;
     assert_eq!(bytes.len(), header + 32 + file.table.cells.len() * 4);
     let ratio = file.table.cells.len() as f64 / n as f64;
     assert!(ratio < 1.2, "{ratio} cells per entry");
@@ -181,12 +181,41 @@ fn derive_two_commitments_sharing_a_key_make_the_build_take_the_next_salt() {
             lookup_key(salt, l)
         }
     };
-    let file = FilterFile::build_keyed(Network::Regtest, &e, hashes(10), 8, colliding).expect("built");
+    let file = FilterFile::build_keyed(Network::Regtest, &e, 0, None, hashes(10), 8, colliding).expect("built");
     assert_eq!(file.salt, 2);
     assert!(e.iter().all(|(l, h)| file.lookup(l) == Some(*h)));
     // Without a collision the first salt is kept.
     assert_eq!(FilterFile::build(Network::Regtest, &e, hashes(10), 8).expect("built").salt, 0);
     // A key function that always collides exhausts the salts.
     let always = |_: u64, _: &Lookup| 7u64;
-    assert!(FilterFile::build_keyed(Network::Regtest, &e, hashes(10), 8, always).unwrap_err().contains("salt"));
+    assert!(FilterFile::build_keyed(Network::Regtest, &e, 0, None, hashes(10), 8, always)
+        .unwrap_err()
+        .contains("salt"));
+}
+
+#[test]
+fn cassant_an_update_file_round_trips_with_its_anchor_and_a_malformed_one_is_refused() {
+    let e = entries(30, 12, 14);
+    let anchor = BlockHash::from_byte_array([0xaa; 32]);
+    let update = FilterFile::build_update(Network::Regtest, &e, 10, anchor, hashes(5), 8).expect("update");
+    assert_eq!((update.first, update.last, update.anchor), (10, 14, Some(anchor)));
+    let bytes = update.to_bytes();
+    assert_eq!(FilterFile::from_bytes(&bytes).expect("read"), update);
+    assert_eq!(update.hash_at(9), None);
+    assert_eq!(update.hash_at(10), Some(hashes(5)[0]));
+    assert_eq!(update.hash_at(15), None);
+    for len in 0..bytes.len() {
+        assert!(FilterFile::from_bytes(&bytes[..len]).is_err(), "truncated to {len}");
+    }
+    // The first and last heights swapped: the last below the first.
+    let name_len = usize::from(bytes[8]);
+    let first_at = 9 + name_len + 2 + 16 + 12 + 8;
+    let mut swapped = bytes.clone();
+    swapped[first_at..first_at + 4].copy_from_slice(&14u32.to_le_bytes());
+    swapped[first_at + 4..first_at + 8].copy_from_slice(&10u32.to_le_bytes());
+    assert!(FilterFile::from_bytes(&swapped).unwrap_err().contains("below its first"));
+    // An update from block 0, a base with an anchor, an entry past the update's last block.
+    assert!(FilterFile::build_update(Network::Regtest, &e, 0, anchor, hashes(5), 8).is_err());
+    assert!(FilterFile::build_keyed(Network::Regtest, &e, 0, Some(anchor), hashes(15), 8, lookup_key).is_err());
+    assert!(FilterFile::build_update(Network::Regtest, &e, 10, anchor, hashes(4), 8).unwrap_err().contains("past"));
 }

@@ -27,6 +27,7 @@ pub mod filter_check;
 pub mod full;
 pub mod index;
 pub mod light;
+pub mod manifest;
 pub mod merkle;
 pub mod rest;
 pub mod rpc;

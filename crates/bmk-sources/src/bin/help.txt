@@ -15,18 +15,27 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
       chain and funded there as the matching type, read from the outputs each input really spends.
       At the index's tip, or at height H of its chain. DIR must be new or empty; SHA256SUMS is
       written last. `tables` reads them back.
-  bmk-facts filter-build --index-dir DIR --network N --out FILE [--height H] [--fp-bits 8|16]
+  bmk-facts filter-build --index-dir DIR --network N --out FILE [--from F] [--height H] [--fp-bits 8|16]
       Writes the compact filter of the same commitments, from block 0 to the index's tip or to H:
       a binary fuse filter whose cells hold a fingerprint (8 bits by default) and the height of a
       block that publishes the commitment, with every block hash. No false negative; a false
       positive (one in 256 with 8 bits) is shown by reading that one block. FILE must not exist.
-  bmk-facts filter --filter FILE --facts PATH --need
-  bmk-facts filter --filter FILE --facts PATH (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH
+      With --from F, an update: the commitments held from block F on (published and funded as
+      the matching type), anchored on block F-1, to follow the file that ends there.
+  bmk-facts filter-manifest --dir DIR --file NAME... --secret-key-file PATH
+      Signs the list of a filter set's files (base first, then its updates, checked to form one
+      chain): DIR/manifest.json and DIR/manifest.json.sig, a BIP 340 signature by the key in PATH
+      (32 bytes of hex, in a file only its owner can read; never printed).
+  bmk-facts filter (--filter FILE... | --manifest PATH --publisher-key KEY) --facts PATH --need
+  bmk-facts filter (--filter FILE... | --manifest PATH --publisher-key KEY) --facts PATH
+                   (--blocks-dir DIR | --rest http://HOST:PORT) --out PATH
       Looks up the facts' unspent outputs in a compact filter, here, and confirms each hit by
       reading the one block the filter names; the key, script or leaf that block publishes is
       added to the facts. --need prints the blocks to read ("<height> <hash>"); fetch each into
       DIR/<hash>.bin by any means (a public Esplora's /block/<hash>/raw): only block hashes leave
-      this machine. The facts must be read at or above the filter's last block.
+      this machine. The facts must be read at or above the filter's last block. --filter takes
+      a base file and its updates in order; --manifest takes a signed manifest, checked against
+      the publisher's x-only KEY before any file it lists is read.
   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core's UTXO set (scantxoutset, with the node's cookie file): the unspent outputs at

@@ -27,7 +27,7 @@ use bmk_core::hashes::sha256;
 use bmk_core::leaf::RevealedLeaf;
 use bmk_core::{recognize, ChainFacts, EvidenceIndex};
 
-use crate::filter::FilterFile;
+use crate::filter::FilterSet;
 
 /// A commitment the filter reports present, with the block that should publish it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,12 +40,12 @@ pub struct Hit {
 /// The derived-condition lookups of `scripts` that the filter reports present, each once, in
 /// order of height. A stored height past the filter's last block is a false positive found
 /// without a read: it is returned in the second list.
-pub fn hits<'a>(filter: &FilterFile, scripts: impl IntoIterator<Item = &'a Script>) -> (Vec<Hit>, Vec<Lookup>) {
+pub fn hits<'a>(filter: &FilterSet, scripts: impl IntoIterator<Item = &'a Script>) -> (Vec<Hit>, Vec<Lookup>) {
     let mut found = BTreeSet::new();
     let mut outside = BTreeSet::new();
     for script in scripts {
         for (_, lookup) in derived_lookups(&recognize(script.as_bytes())) {
-            if let Some(height) = filter.lookup(&lookup) {
+            for height in filter.lookup(&lookup) {
                 match filter.hash_at(height) {
                     Some(hash) => {
                         found.insert((height, lookup, hash));
@@ -64,7 +64,7 @@ pub fn hits<'a>(filter: &FilterFile, scripts: impl IntoIterator<Item = &'a Scrip
 }
 
 /// Checks the bytes read for the block at `height` against the filter and returns the block.
-pub fn check_block(filter: &FilterFile, height: u32, bytes: &[u8]) -> Result<Block, String> {
+pub fn check_block(filter: &FilterSet, height: u32, bytes: &[u8]) -> Result<Block, String> {
     let listed = filter.hash_at(height).ok_or_else(|| format!("height {height} is past the filter"))?;
     let block: Block =
         bitcoin::consensus::deserialize(bytes).map_err(|_| format!("block {height}: the bytes are not one block"))?;
@@ -239,7 +239,7 @@ pub struct Checked {
 /// Confirms `hits` with the blocks `source` gives (`Ok(None)` for a block it does not have).
 /// A block that does not match the filter is an error: nothing is confirmed from it.
 pub fn confirm(
-    filter: &FilterFile,
+    filter: &FilterSet,
     hits: &[Hit],
     outside: &[Lookup],
     mut source: impl FnMut(&BlockHash) -> Result<Option<Vec<u8>>, String>,
@@ -257,7 +257,7 @@ pub fn confirm(
         };
         let block = check_block(filter, height, &bytes)?;
         checked.read.push((height, hash, bytes.len()));
-        let evidence = block_evidence(filter.network, &block, height);
+        let evidence = block_evidence(filter.network(), &block, height);
         for hit in group {
             match evidence.confirm(&hit.lookup) {
                 Some(found) => checked.found.push((hit.lookup, found)),
