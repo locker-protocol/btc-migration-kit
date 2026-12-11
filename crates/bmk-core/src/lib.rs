@@ -59,4 +59,4 @@ pub const BIP362_VERSION: &str = bip362_version!();
 pub const BIP362_TEXT_COMMIT: &str = "89b9ef8ea23564372654097ddc5e0618172a7a8d";
 
 /// Version of BIP 360 (P2MR) whose output form and control block rules this crate uses.
-pub const BIP360_VERSION: &str = "0.12.1";
+pub const BIP360_VERSION: &str = "0.13.0";

@@ -730,6 +730,36 @@ mod p2mr {
     use super::*;
 
     #[test]
+    fn neutral_a_depth_zero_leaf_spent_with_its_signature_reveals_its_root_as_before() {
+        // BIP 360 0.13.0 runs a depth-zero leaf like any other, so its spend now carries a
+        // signature before the script and the one-byte control block; the leaf is revealed all
+        // the same.
+        let script = checksig_leaf(&x32(G2_X));
+        let depth_zero = leaf(script.clone(), vec![]).leaf_hash();
+        let spend = tx(vec![input(vec![], vec![vec![0x11; 64], script, vec![0xc1]])], vec![]);
+        let mut f = complete();
+        f.add_transaction(&spend, &[Some(p2mr(&depth_zero).as_script())], None).unwrap();
+        assert_eq!(level(&p2mr(&depth_zero), &f), rest());
+    }
+
+    #[test]
+    fn derived_the_texts_state_the_bip_360_version_of_the_code() {
+        assert_eq!(bmk_core::BIP360_VERSION, "0.13.0");
+        for (name, text) in [
+            ("README.md", include_str!("../../../README.md")),
+            ("THREAT-MODEL.md", include_str!("../../../THREAT-MODEL.md")),
+            ("classify.rs", include_str!("../src/classify.rs")),
+        ] {
+            assert!(
+                text.contains(bmk_core::BIP360_VERSION),
+                "{name} does not name BIP 360 {}",
+                bmk_core::BIP360_VERSION
+            );
+            assert!(!text.contains("0.12.1"), "{name} still names BIP 360 0.12.1");
+        }
+    }
+
+    #[test]
     fn passing_leaf_and_path_revealed_elsewhere_rebuild_the_root_and_branches() {
         let lf = leaf(checksig_leaf(&x32(G2_X)), vec![[0x01; 32], [0x02; 32]]);
         let nodes = lf.node_hashes();

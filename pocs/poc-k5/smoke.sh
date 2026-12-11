@@ -8,16 +8,18 @@
 #
 # 1. checks the P2MR construction (and the spends) of this POC against the three
 #    BIP 360 vector files of bitcoin/bips;
-# 2. starts a fresh regtest node of the P2MR branch, compares tree 1 with the node's
-#    own `createp2mraddress`, and checks that the node refuses a single leaf there;
+# 2. starts a fresh regtest node of the P2MR branch, compares tree 1 and the one-leaf
+#    tree 0 with the node's own `createp2mraddress`, and checks that it refuses no leaf;
 # 3. creates the P2MR outputs in a transaction signed here, mines it;
 # 4. spends a tree 1 output through leaf B (depth 2) with a Schnorr signature: three
 #    bad witnesses are refused by the mempool and in a block, the node's own signer
 #    gives the same transaction byte for byte, the good one is mined;
-# 5. spends the depth-zero output with no signature at all (BIP 360 0.12 rule), and
+# 5. spends the depth-zero output of tree 0: with no signature, refused by the
+#    mempool and in a block (BIP 360 0.13.0: a depth-zero leaf runs its script);
+#    signed, the node's own signer gives the same transaction and it is mined; then
 #    a tree 3 output through a leaf of the form the BIP 360 PQC vectors use
-#    (`<32 bytes> OP_SUCCESS127`), also unsigned: the mempool refuses it by policy,
-#    a block takes it;
+#    (`<32 bytes> OP_SUCCESS127`), unsigned: the mempool refuses it by policy, a
+#    block takes it;
 # 6. replays the chain through the kit (bmk-core): the leaf revealed in step 4 makes
 #    the reused tree 1 output EXPOSED_AT_REST, tree 2 stays EXPOSED_ON_SPEND.
 #
@@ -63,19 +65,23 @@ echo "== 1. BIP 360 vectors ($VEC)"
 ok "DERIVED: the P2MR construction and spends match the three BIP 360 vector files"
 
 echo "== 2. fresh regtest node"
-docker image inspect poc-k5-node:58fcec0 >/dev/null 2>&1 || fail "no image: run node.sh fetch and node.sh build"
+docker image inspect poc-k5-node:31bea03 >/dev/null 2>&1 || fail "no image: run node.sh fetch and node.sh build"
 sh "$HERE/node.sh" down
 sh "$HERE/node.sh" up
-ok "PASSING: node $(cli getnetworkinfo | jq -r .subversion), image $(docker image inspect -f '{{.Id}}' poc-k5-node:58fcec0 | cut -c1-19)"
+ok "PASSING: node $(cli getnetworkinfo | jq -r .subversion), image $(docker image inspect -f '{{.Id}}' poc-k5-node:31bea03 | cut -c1-19)"
 "$K5" describe > "$OUT/trees.json"
 MINER=$(jq -r .miner_address "$OUT/trees.json")
-jq -e '.tree0_refused_for_receiving != null' "$OUT/trees.json" >/dev/null || fail "a depth-zero tree was not refused"
-ok "BREAKING: this POC refuses a one-leaf tree for receiving: $(jq -r .tree0_refused_for_receiving "$OUT/trees.json")"
+jq -e '.tree0_refused_for_receiving != null' "$OUT/trees.json" >/dev/null || fail "a one-leaf tree was not refused for receiving"
+ok "BREAKING: this POC still refuses a one-leaf tree for receiving: $(jq -r .tree0_refused_for_receiving "$OUT/trees.json")"
 cli createp2mraddress "$(jq -c .createp2mraddress_leaves "$OUT/trees.json")" > "$OUT/node-tree.json"
 "$K5" compare-node-tree "$OUT/node-tree.json" > "$OUT/compare-node-tree.txt" || fail "the node and k5 build tree 1 differently"
 sed 's/^/     node and k5: /' "$OUT/compare-node-tree.txt"
 ok "DERIVED: the node's createp2mraddress and k5 give the same address, root and control blocks"
-ok "BREAKING: the node refuses one leaf too: $(expect_rpc_error 'at least two leaves' createp2mraddress "$(jq -c '.createp2mraddress_leaves[:1]' "$OUT/trees.json")")"
+cli createp2mraddress "$(jq -c .createp2mraddress_tree0 "$OUT/trees.json")" > "$OUT/node-tree0.json"
+[ "$(jq -r .address "$OUT/node-tree0.json")" = "$(jq -r .tree0.address "$OUT/trees.json")" ] ||
+    fail "tree 0: the node gives $(jq -r .address "$OUT/node-tree0.json"), k5 $(jq -r .tree0.address "$OUT/trees.json")"
+ok "DERIVED: the one-leaf tree 0 has the same address from the node and from k5: $(jq -r .tree0.address "$OUT/trees.json")"
+ok "BREAKING: the node refuses a tree with no leaf: $(expect_rpc_error 'at least one leaf' createp2mraddress '[]')"
 
 echo "== 3. create the P2MR outputs"
 cli generatetoaddress 101 "$MINER" >/dev/null
@@ -136,15 +142,30 @@ cli getrawtransaction "$GOOD_TXID" 2 > "$OUT/spend-good-confirmed.json"
 jq -e '.confirmations == 1' "$OUT/spend-good-confirmed.json" >/dev/null || fail "spend not confirmed"
 ok "PASSING: spend $GOOD_TXID mined: witness $(jq -r '.vin[0].txinwitness | map(length / 2 | tostring) | join("+")' "$OUT/spend-good-confirmed.json") bytes, vsize $(jq .vsize "$OUT/spend-good-confirmed.json")"
 
-echo "== 5. two leaves spent with no signature: depth zero, and the placeholder of the PQC vectors"
-"$K5" spend-depth-zero "$FUND_TXID:2" 10000000 > "$OUT/spend-depth-zero.json"
-jq -r .verifier "$OUT/spend-depth-zero.json" | grep -q '^Valid("depth zero' || fail "depth zero: k5 verifier"
-D0_HEX=$(jq -r .hex "$OUT/spend-depth-zero.json")
-cli testmempoolaccept "[\"$D0_HEX\"]" | jq -e '.[0].allowed' >/dev/null || fail "depth zero refused"
+echo "== 5. the depth-zero output, then the placeholder leaf of the PQC vectors"
+STACK_REASON="Operation not valid with the current stack size"
+"$K5" spend-depth-zero "$FUND_TXID:2" 10000000 unsigned > "$OUT/spend-depth-zero-unsigned.json"
+jq -r .verifier "$OUT/spend-depth-zero-unsigned.json" | grep -q 'Invalid(MissingSignature)' || fail "depth zero unsigned: k5 verifier"
+D0U_HEX=$(jq -r .hex "$OUT/spend-depth-zero-unsigned.json")
+cli testmempoolaccept "[\"$D0U_HEX\"]" > "$OUT/mempool-depth-zero-unsigned.json"
+jq -e --arg r "$STACK_REASON" '.[0].allowed == false and (.[0]["reject-reason"] | contains($r))' \
+    "$OUT/mempool-depth-zero-unsigned.json" >/dev/null || fail "depth zero unsigned: mempool $(cat "$OUT/mempool-depth-zero-unsigned.json")"
+block=$(expect_rpc_error "block-script-verify-flag-failed ($STACK_REASON)" generateblock "$MINER" "[\"$D0U_HEX\"]")
+[ -n "$(cli gettxout "$FUND_TXID" 2)" ] || fail "the unsigned witness spent output 2"
+ok "BREAKING: depth-zero output with witness [script, c1] and no signature: k5 says Invalid(MissingSignature); mempool: $(jq -r '.[0]["reject-reason"]' "$OUT/mempool-depth-zero-unsigned.json"); block: $block"
+"$K5" spend-depth-zero "$FUND_TXID:2" 10000000 signed > "$OUT/spend-depth-zero-signed.json"
+jq -r .verifier "$OUT/spend-depth-zero-signed.json" | grep -q '^Valid(' || fail "depth zero signed: k5 verifier"
+D0_HEX=$(jq -r .hex "$OUT/spend-depth-zero-signed.json")
+D0_PREVOUTS=$(jq -c '[{scriptPubKey: .prevout.scriptPubKey, amount: (.prevout.amount_sats / 100000000)}]' "$OUT/spend-depth-zero-signed.json")
+D0_NODE_HEX=$(cli signp2mrspend "$(jq -r .unsigned_hex "$OUT/spend-depth-zero-signed.json")" 0 "$D0_PREVOUTS" \
+    "$(jq -r .leaf_script "$OUT/spend-depth-zero-signed.json")" "$(jq -r .control_block "$OUT/spend-depth-zero-signed.json")" \
+    "$(jq -r .test_key_hex "$OUT/spend-depth-zero-signed.json")" | jq -r .hex)
+[ "$D0_NODE_HEX" = "$D0_HEX" ] || fail "depth zero: the node's signp2mrspend gives another transaction"
+cli testmempoolaccept "[\"$D0_HEX\"]" | jq -e '.[0].allowed' >/dev/null || fail "depth zero signed refused"
 cli sendrawtransaction "$D0_HEX" >/dev/null
 cli generatetoaddress 1 "$MINER" >/dev/null
 [ -z "$(cli gettxout "$FUND_TXID" 2)" ] || fail "output 2 still unspent"
-ok "BREAKING: trap proven: depth-zero output spent with witness [script, c1] and no signature: accepted and mined"
+ok "INVERSE: the same depth-zero output with its signature: the node's signp2mrspend gives the same transaction, byte for byte, and it is mined"
 "$K5" spend-placeholder "$FUND_TXID:4" 30000000 > "$OUT/spend-placeholder.json"
 jq -r .verifier "$OUT/spend-placeholder.json" | grep -q '^Valid("OP_SUCCESSx' || fail "placeholder: k5 verifier"
 PH_HEX=$(jq -r .hex "$OUT/spend-placeholder.json")

@@ -1,7 +1,7 @@
-//! A minimal P2MR input verifier: the Script Validation steps of BIP 360 0.12.1,
-//! then, for a tapscript leaf of the form `<32-byte key> OP_CHECKSIG` with one
-//! witness argument, the BIP 340 signature over the BIP 342 message. Any other
-//! tapscript is reported as not executed: this is no script interpreter.
+//! A minimal P2MR input verifier: the Script Validation steps of BIP 360 0.13.0,
+//! then, for a tapscript leaf of the form `<32-byte key> OP_CHECKSIG`, at any depth,
+//! zero included, the BIP 340 signature over the BIP 342 message. Any other tapscript
+//! is reported as not executed: this is no script interpreter.
 
 use bitcoin::hashes::Hash;
 use bitcoin::secp256k1::{schnorr, Message, Secp256k1, XOnlyPublicKey};
@@ -32,6 +32,8 @@ pub enum Failure {
     HashType,
     /// The signature does not verify.
     Signature,
+    /// A `<key> OP_CHECKSIG` leaf spent with no witness argument: the stack is empty.
+    MissingSignature,
     /// The tapscript leaf does not decode (BIP 342) before any OP_SUCCESSx.
     Undecodable,
 }
@@ -48,6 +50,7 @@ impl Failure {
             "witness program mismatch" => Failure::ProgramMismatch,
             "invalid hash type" => Failure::HashType,
             "invalid signature" => Failure::Signature,
+            "missing signature" => Failure::MissingSignature,
             _ => return None,
         })
     }
@@ -96,9 +99,6 @@ pub fn verify_input(tx: &Transaction, index: usize, prevouts: &[TxOut]) -> Outco
     if root_from_control(leaf_hash, control) != program {
         return Outcome::Invalid(Failure::ProgramMismatch);
     }
-    if control.len() == 1 {
-        return Outcome::Valid("depth zero: the script is not executed");
-    }
     if version != TAPSCRIPT {
         return Outcome::Valid("unknown leaf version: the script is not executed");
     }
@@ -112,8 +112,13 @@ pub fn verify_input(tx: &Transaction, index: usize, prevouts: &[TxOut]) -> Outco
         return Outcome::Invalid(Failure::Undecodable);
     }
     // `<32-byte key> OP_CHECKSIG` with exactly one argument, the signature.
-    if script.len() != 34 || script[0] != 0x20 || script[33] != 0xac || stack.len() != 1 {
+    if script.len() != 34 || script[0] != 0x20 || script[33] != 0xac {
         return Outcome::NotExecuted;
+    }
+    match stack.len() {
+        0 => return Outcome::Invalid(Failure::MissingSignature),
+        1 => {}
+        _ => return Outcome::NotExecuted,
     }
     let sig = stack[0];
     let hash_type = match sig.len() {

@@ -76,7 +76,8 @@ pub fn tree2() -> Tree {
     Tree::branch(Tree::leaf(checksig_leaf(4)), Tree::leaf(checksig_leaf(5)))
 }
 
-/// Tree 0: one leaf (key 6). Built only to show that BIP 360 0.12 lets anyone spend it.
+/// Tree 0: one leaf (key 6), at depth zero. Refused for receiving; built only to show that
+/// BIP 360 0.13.0 runs its script.
 pub fn tree0() -> Tree {
     Tree::leaf(checksig_leaf(6))
 }
@@ -130,6 +131,7 @@ pub fn describe() -> Value {
             xonly(2).serialize().to_lower_hex_string(),
             delayed_leaf(3).to_lower_hex_string(),
         ],
+        "createp2mraddress_tree0": [xonly(6).serialize().to_lower_hex_string()],
     })
 }
 
@@ -166,7 +168,7 @@ const SPEND_FEE: u64 = 2_000;
 pub fn fund(coinbase: OutPoint, amount: u64) -> Result<Value, String> {
     let t1 = P2mr::build_for_receiving(&tree1()).map_err(|e| e.to_string())?;
     let t2 = P2mr::build_for_receiving(&tree2()).map_err(|e| e.to_string())?;
-    // Test only: the one place a depth-zero output is created, to show the rule.
+    // Test only: the one place a depth-zero output is created, to show the rule of 0.13.0.
     let t0 = P2mr::build(&tree0()).map_err(|e| e.to_string())?;
     let t3 = P2mr::build_for_receiving(&tree3()).map_err(|e| e.to_string())?;
     let (sk, pk, miner_spk) = miner();
@@ -255,18 +257,7 @@ pub fn spend(prevout: OutPoint, amount: u64, variant: Variant) -> Result<Value, 
     let unsigned = serialize_hex(&tx);
     if variant != Variant::Unsigned {
         let key = if variant == Variant::WrongKey { secret(7) } else { secret(2) };
-        let secp = Secp256k1::new();
-        // BIP 360: the message is the one BIP 342 defines for a tapscript leaf.
-        let sighash = SighashCache::new(&tx)
-            .taproot_script_spend_signature_hash(
-                0,
-                &Prevouts::All(&[spent.clone()]),
-                TapLeafHash::from_byte_array(leaf.leaf_hash),
-                TapSighashType::Default,
-            )
-            .map_err(|e| e.to_string())?;
-        let kp = Keypair::from_secret_key(&secp, &key);
-        let sig = secp.sign_schnorr_with_aux_rand(&Message::from_digest(sighash.to_byte_array()), &kp, &[0u8; 32]);
+        let sig = leaf_signature(&tx, &spent, leaf.leaf_hash, &key)?;
         let mut control = leaf.control_block();
         match variant {
             Variant::ControlByte => control[0] &= 0xfe,
@@ -293,15 +284,60 @@ pub fn spend(prevout: OutPoint, amount: u64, variant: Variant) -> Result<Value, 
     }))
 }
 
-/// Spends, with no signature and no argument, the depth-zero output of tree 0
-/// (`which` = 0) or the tree 3 output through its placeholder leaf (`which` = 3).
-pub fn spend_unsigned_leaf(prevout: OutPoint, amount: u64, which: u32) -> Result<Value, String> {
-    let out = match which {
-        0 => P2mr::build(&tree0()),
-        3 => P2mr::build_for_receiving(&tree3()),
-        _ => return Err("tree 0 or tree 3".into()),
+/// The Schnorr signature of input 0 of `tx` by `key` through the leaf `leaf_hash`, all-zero
+/// auxiliary randomness: BIP 360 signs the message BIP 342 defines for a tapscript leaf.
+fn leaf_signature(
+    tx: &Transaction,
+    spent: &TxOut,
+    leaf_hash: [u8; 32],
+    key: &SecretKey,
+) -> Result<bitcoin::secp256k1::schnorr::Signature, String> {
+    let sighash = SighashCache::new(tx)
+        .taproot_script_spend_signature_hash(
+            0,
+            &Prevouts::All(&[spent.clone()]),
+            TapLeafHash::from_byte_array(leaf_hash),
+            TapSighashType::Default,
+        )
+        .map_err(|e| e.to_string())?;
+    let secp = Secp256k1::new();
+    let kp = Keypair::from_secret_key(&secp, key);
+    Ok(secp.sign_schnorr_with_aux_rand(&Message::from_digest(sighash.to_byte_array()), &kp, &[0u8; 32]))
+}
+
+/// Spends the depth-zero output of tree 0, signed by key 6 (the key of its leaf) or with no
+/// signature at all, which BIP 360 0.13.0 refuses: the leaf runs its `OP_CHECKSIG`.
+pub fn spend_depth_zero(prevout: OutPoint, amount: u64, signed: bool) -> Result<Value, String> {
+    let t0 = P2mr::build(&tree0()).map_err(|e| e.to_string())?;
+    let leaf = &t0.leaves[0];
+    let mut tx = spend_tx(prevout, amount)?;
+    let spent = TxOut { value: Amount::from_sat(amount), script_pubkey: t0.script_pubkey() };
+    let unsigned = serialize_hex(&tx);
+    let mut w = Witness::new();
+    if signed {
+        w.push(leaf_signature(&tx, &spent, leaf.leaf_hash, &secret(6))?.serialize());
     }
-    .map_err(|e| e.to_string())?;
+    w.push(&leaf.script);
+    w.push(leaf.control_block());
+    tx.input[0].witness = w;
+    let outcome = crate::verify::verify_input(&tx, 0, &[spent.clone()]);
+    Ok(json!({
+        "hex": serialize_hex(&tx),
+        "unsigned_hex": unsigned,
+        "txid": tx.compute_txid().to_string(),
+        "witness": tx.input[0].witness.iter().map(|e| e.to_lower_hex_string()).collect::<Vec<_>>(),
+        "verifier": format!("{outcome:?}"),
+        "leaf_script": leaf.script.to_lower_hex_string(),
+        "control_block": leaf.control_block().to_lower_hex_string(),
+        "prevout": { "scriptPubKey": spent.script_pubkey.to_hex_string(), "amount_sats": amount },
+        // For the node's `signp2mrspend` only: a test key anyone can recompute.
+        "test_key_hex": secret(6).secret_bytes().to_lower_hex_string(),
+    }))
+}
+
+/// Spends, with no signature and no argument, the tree 3 output through its placeholder leaf.
+pub fn spend_placeholder(prevout: OutPoint, amount: u64) -> Result<Value, String> {
+    let out = P2mr::build_for_receiving(&tree3()).map_err(|e| e.to_string())?;
     let leaf = &out.leaves[0];
     let mut tx = spend_tx(prevout, amount)?;
     let mut w = Witness::new();

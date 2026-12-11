@@ -82,7 +82,8 @@ pub enum BuildError {
     OddLeafVersion(u8),
     /// A leaf deeper than 128.
     TooDeep,
-    /// A tree of one leaf (depth zero): BIP 360 0.12 lets anyone spend it.
+    /// A tree of one leaf (depth zero), refused for receiving: BIP 360 0.12 let anyone spend
+    /// it, 0.13.0 runs its script again, and a wallet should not bet on a rule that moved once.
     DepthZero,
 }
 
@@ -92,7 +93,7 @@ impl core::fmt::Display for BuildError {
             BuildError::OddLeafVersion(v) => write!(f, "leaf version {v:#04x} has its low bit set"),
             BuildError::TooDeep => write!(f, "a leaf is deeper than {MAX_DEPTH}"),
             BuildError::DepthZero => {
-                write!(f, "a tree of one leaf is spendable by anyone under BIP 360 0.12: refused")
+                write!(f, "a tree of one leaf is refused for receiving: BIP 360 changed its rule once (0.12 let anyone spend it)")
             }
         }
     }
@@ -135,8 +136,8 @@ impl P2mr {
         Ok(P2mr { root, leaves })
     }
 
-    /// Builds an output to receive coins: a tree of one leaf is refused, whatever
-    /// the version of BIP 360 (bitcoin/bips pull request 2388 may change the rule).
+    /// Builds an output to receive coins: a tree of one leaf is refused, whatever the version
+    /// of BIP 360 (0.12 made it spendable by anyone, pull request 2388 reverted that in 0.13.0).
     pub fn build_for_receiving(tree: &Tree) -> Result<P2mr, BuildError> {
         let out = P2mr::build(tree)?;
         if out.leaves.len() == 1 {

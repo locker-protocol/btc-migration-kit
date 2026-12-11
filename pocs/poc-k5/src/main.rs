@@ -13,7 +13,8 @@
 //! k5 fund TXID:VOUT SATS               spend the miner's coinbase output to the P2MR outputs
 //! k5 spend TXID:VOUT SATS VARIANT      spend a tree 1 output through leaf B
 //!                                      (good, wrong-key, control-byte, bad-path, unsigned)
-//! k5 spend-depth-zero TXID:VOUT SATS   spend the depth-zero output without a signature
+//! k5 spend-depth-zero TXID:VOUT SATS signed|unsigned
+//!                                      spend the depth-zero output of tree 0
 //! k5 spend-placeholder TXID:VOUT SATS  spend tree 3 through its placeholder leaf, unsigned
 //! k5 verify TXHEX SPKHEX SATS          this POC's verifier on input 0
 //! k5 inspect FILE                      replay raw blocks (hex, one per line) through the kit
@@ -92,11 +93,16 @@ fn run(args: &[String]) -> Result<bool, String> {
             Ok(true)
         }
         "spend-depth-zero" => {
-            print(regtest::spend_unsigned_leaf(outpoint(arg(1)?)?, sats(arg(2)?)?, 0)?);
+            let signed = match arg(3)? {
+                "signed" => true,
+                "unsigned" => false,
+                other => return Err(format!("{other:?}: signed or unsigned")),
+            };
+            print(regtest::spend_depth_zero(outpoint(arg(1)?)?, sats(arg(2)?)?, signed)?);
             Ok(true)
         }
         "spend-placeholder" => {
-            print(regtest::spend_unsigned_leaf(outpoint(arg(1)?)?, sats(arg(2)?)?, 3)?);
+            print(regtest::spend_placeholder(outpoint(arg(1)?)?, sats(arg(2)?)?)?);
             Ok(true)
         }
         "verify" => {

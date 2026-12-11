@@ -8,7 +8,7 @@
 #   sh node.sh build    build bitcoind, bitcoin-cli and test_bitcoin in a container
 #                       (poc-k5-build, volume poc-k5-build), run the branch's P2MR unit
 #                       tests against the BIP 360 vector files of bitcoin/bips, keep
-#                       bitcoind and bitcoin-cli in the image poc-k5-node:58fcec0, then
+#                       bitcoind and bitcoin-cli in the image poc-k5-node:31bea03, then
 #                       remove the build container and its volume
 #   sh node.sh up       start the regtest node (container poc-k5-node, no published port)
 #   sh node.sh cli ...  bitcoin-cli -regtest inside the container
@@ -23,12 +23,12 @@ set -eu
 
 BITCOIN_REPO=https://github.com/jeanpablojp/bitcoin.git
 BITCOIN_BRANCH=p2mr-regtest
-BITCOIN_COMMIT=58fcec086f82ec22c92e975c74893a61914095c6
+BITCOIN_COMMIT=31bea03dbcc22ae56936fa4bd76de64649036e58
 BIPS_REPO=https://github.com/bitcoin/bips.git
-BIPS_COMMIT=0eb2775bd8fffe05fabc61a6a263db0f9f503a1a
+BIPS_COMMIT=c1adae92e056679a24d0849d46a9909e5f3cbf93
 
 BASE_IMAGE=${K5_BASE_IMAGE:-debian:bookworm-slim}
-IMAGE=poc-k5-node:58fcec0
+IMAGE=poc-k5-node:31bea03
 NODE=poc-k5-node
 BUILDER=poc-k5-build
 BUILD_VOL=poc-k5-build

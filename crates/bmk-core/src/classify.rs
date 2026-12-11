@@ -16,7 +16,7 @@
 //!
 //! `NOT_EXPOSED` is never assigned: no output type listed in BIP 362 requires a
 //! post-quantum signature on every spending path. Under the consensus rules this
-//! version implements (BIP 360 0.12.1, whose leaves verify only BIP 340
+//! version implements (BIP 360 0.13.0, whose leaves verify only BIP 340
 //! signatures), no leaf can require a post-quantum signature either, so every
 //! revealed leaf discloses the P2MR outputs it matches.
 

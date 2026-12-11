@@ -247,7 +247,8 @@ P2WSH output whose witness script was revealed by a P2SH-P2WSH spend of the same
 
 * Implemented: **BIP 362 version 0.8.1**, the text of bitcoin/bips pull request 2294 at commit
   `89b9ef8ea23564372654097ddc5e0618172a7a8d` (8 December 2026). P2MR follows BIP 360 version
-  0.12.1.
+  0.13.0 (bitcoin/bips commit `c1adae92`, 9 December 2026), where a one-leaf tree runs its
+  script like any other; the levels are the same as under the version before it.
 * `vectors/bip362-0.8.1-text.json` holds the vectors written in `bip-0362.md` itself: 11 script
   vectors and 13 history conditions, and the level and action key columns of its Appendix A. They
   come from the bips repository and are copied under the BIP's licence (BSD-2-Clause OR CC0-1.0;

@@ -7,7 +7,8 @@ one through a leaf at depth 2 with a Schnorr signature; checks its own construct
 and verifier against the three BIP 360 vector files of bitcoin/bips; and replays the regtest
 chain through the kit's BIP 362 classifier.
 
-Facts below were read on 2026-12-09.
+Facts below were read on 2026-12-09, and those of the node, the vectors and the regtest path again on
+2026-12-11 (lot K10: BIP 360 0.13.0).
 
 ## Replay
 
@@ -30,11 +31,13 @@ is offline; `smoke.sh` talks to the node with `docker exec ... bitcoin-cli`.
 
 ## The node
 
-* **Branch**: `jeanpablojp/bitcoin`, branch `p2mr-regtest`, still there on 2026-12-09, head
-  `58fcec086f82ec22c92e975c74893a61914095c6` (2026-12-03). 14 commits on top of
+* **Branch**: `jeanpablojp/bitcoin`, branch `p2mr-regtest`, head
+  `31bea03dbcc22ae56936fa4bd76de64649036e58` (2026-12-09, "repin to the bips#2388 merge, run
+  depth-zero leaf scripts"; the run of 2026-12-09 used `58fcec08`, 2026-12-03), on top of
   `bitcoin/bitcoin` master `a2aab6df` (2026-07-27, version 31.99.0): the `SCRIPT_VERIFY_P2MR`
-  flag; witness version 2, 32-byte validation as BIP 360 0.12.1 writes it (control block
-  `1 + 32m`, low bit of the control byte set, depth zero succeeds unexecuted, annex rules); the
+  flag; witness version 2, 32-byte validation as BIP 360 0.13.0 writes it (control block
+  `1 + 32m`, low bit of the control byte set, a depth-zero leaf runs its script like any other,
+  annex rules); the
   Taproot policy limits applied to P2MR spends; `bcrt1z` addresses and the `witness_v2_p2mr`
   type in RPCs; two hidden, regtest-only RPCs (`createp2mraddress`, `signp2mrspend`); unit
   tests on the vector files; a functional test (not run here).
@@ -49,7 +52,7 @@ is offline; `smoke.sh` talks to the node with `docker exec ... bitcoin-cli`.
 * **Build**: container `poc-k5-build` from `debian:bookworm-slim` (arm64), volume
   `poc-k5-build`, CMake `Release`, no wallet, no GUI, no IPC; `bitcoind`, `bitcoin-cli` and
   `test_bitcoin` in 267 s at `-j 4`. This version of Core links no libevent. The two binaries
-  (14.9 and 1.2 MB) go into the image `poc-k5-node:58fcec0` (113 MB, id `41e7ca7921b1`); the
+  (14.9 and 1.2 MB, at `58fcec08`) go into the image `poc-k5-node:31bea03` (113 MB, id `f678c8f74177`); the
   build container and its volume are removed. The local `debian:trixie-slim` tag holds an amd64
   image on this arm64 machine (a first attempt ran under emulation and was stopped):
   `node.sh` now refuses a base image of another architecture instead of pulling over a shared
@@ -61,15 +64,15 @@ is offline; `smoke.sh` talks to the node with `docker exec ... bitcoin-cli`.
 
 ## The vectors
 
-bitcoin/bips at `0eb2775bd8fffe05fabc61a6a263db0f9f503a1a` (master on 2026-12-07; the last change
-to BIP 360 is `3042727`, 2026-12-04), BIP 360 version 0.12.1, folder
+bitcoin/bips at `c1adae92e056679a24d0849d46a9909e5f3cbf93` (2026-12-09, the merge of pull request 2388),
+BIP 360 version 0.13.0, folder
 `bip-0360/ref-impl/common/tests/data`. `k5 vectors`:
 
 | File | Content | Result |
 | --- | --- | --- |
 | `p2mr_construction.json` | 9 vectors: 7 trees (1 to 3 leaves, leaf versions 0xc0 and 0xfa, duplicate leaves), 2 errors (an internal key, no tree) | 51 checks of 51: leaf hashes, root, `scriptPubKey`, `bc1z` address, every control block; and `bmk-core` (`RevealedLeaf`) recomputes the root from every leaf |
 | `p2mr_pqc_construction.json` | 7 vectors, same shapes, placeholder leaves | 43 of 43 |
-| `p2mr_spending.json` | 3 transactions, 12 inputs (every hash type, an annex, depth zero, leaf version 0xfa, a depth-128 leaf), 10 invalid spends | 103 of 103: signature message, signature hash, signature, witness, whole signed transaction; this POC's verifier accepts every input and gives each invalid spend its expected error |
+| `p2mr_spending.json` | 3 transactions, 12 inputs (every hash type, an annex, a signed depth-zero leaf, leaf version 0xfa, a depth-128 leaf), 11 invalid spends, the depth-zero spend without a signature among them | 106 of 106: signature message, signature hash, signature, witness, whole signed transaction; this POC's verifier accepts every input and gives each invalid spend its expected error |
 
 A check of the checker: five values altered by hand in copies of the files gave five failures.
 
@@ -83,11 +86,11 @@ same. The build therefore copies the bips master files over the branch's copies.
 
 | Step | What happens | Result (last run) |
 | --- | --- | --- |
-| Trees | tree 1 `[[A, B], C]`: A and B `<key> OP_CHECKSIG` (keys 1, 2), C `144 OP_CSV OP_DROP <key 3> OP_CHECKSIG`; tree 2 `[D, E]`; tree 0, one leaf; tree 3 `[placeholder, <key 8> OP_CHECKSIG]` | `k5` refuses tree 0 for receiving; the node's `createp2mraddress` gives tree 1 the same address `bcrt1zm5rrq...stdx8tk`, `scriptPubKey`, root and three control blocks as `k5`, and refuses a single leaf |
+| Trees | tree 1 `[[A, B], C]`: A and B `<key> OP_CHECKSIG` (keys 1, 2), C `144 OP_CSV OP_DROP <key 3> OP_CHECKSIG`; tree 2 `[D, E]`; tree 0, one leaf; tree 3 `[placeholder, <key 8> OP_CHECKSIG]` | `k5` refuses tree 0 for receiving; the node's `createp2mraddress` gives tree 1 the same address `bcrt1zm5rrq...stdx8tk`, `scriptPubKey`, root and three control blocks as `k5`, and gives the one-leaf tree 0 the same address as `k5`; it refuses a tree with no leaf |
 | Fund | 101 blocks to key 0 (P2WPKH); `k5 fund` spends the first coinbase output to tree 1 (1 BTC), tree 1 again (0.5 BTC, address reused), tree 0, tree 2, tree 3 and change | mempool accepts, mined; `gettxout`: five confirmed outputs of type `witness_v2_p2mr` |
 | Bad spends of tree 1 | signature by key 7; control byte 0xc0; one bit of the path flipped | `k5 verify` says `Signature`, `ControlByte`, `ProgramMismatch`; the mempool refuses each (`Invalid Schnorr signature`, `P2MR control byte low bit must be set`, `Witness program hash mismatch`); `generateblock` with each one fails `TestBlockValidity` with `block-script-verify-flag-failed` and the same reason |
 | Spend of tree 1 | through leaf B, depth 2, witness `[signature, script, control block]` | the node's own `signp2mrspend` gives the same signed transaction, byte for byte; mempool accepts, mined; witness 64 + 34 + 65 bytes, 125 vbytes |
-| Depth zero | tree 0 spent with `[script, c1]`, no signature | accepted and mined (BIP 360 0.12 rule) |
+| Depth zero | tree 0 spent with `[script, c1]`, no signature; then with `[signature, script, c1]` | without a signature: `k5 verify` says `MissingSignature`, the mempool and a block refuse it (`Operation not valid with the current stack size`); signed by key 6: the node's own `signp2mrspend` gives the same transaction, byte for byte, and it is mined (BIP 360 0.13.0) |
 | Placeholder leaf | tree 3 spent through `<32 bytes> OP_SUCCESS127`, no signature | mempool: `OP_SUCCESSx reserved for soft-fork upgrades` (policy); `generateblock` takes it (consensus) |
 | The kit | `k5 inspect` replays the 106 blocks through `bmk-core` (`extract`, `EvidenceIndex`, complete history, BIP 360 active), then `classify` | reused tree 1 output: `EXPOSED_AT_REST`, `RevealedLeafPath` (the leaf B spend); tree 2 output: `EXPOSED_ON_SPEND`; the three revealed leaves (depths 2, 0, 1) each give back their output's root |
 
@@ -99,12 +102,11 @@ The joint statement of 2026-12-03 (Delving Bitcoin, topic 3166) announces drafts
 January 2027": a post-quantum signature scheme, its integration into Script, at least one new
 output type. As of 2026-12-09:
 
-* **BIP 360 itself is moving.** Pull request 2388 (Jeremy Rubin, opened 2026-12-04, open, ACKs
-  and a request from Ethan Heilman on 2026-12-08 to wait until the end of that day before
-  merging) makes it 0.13.0:
-  a one-leaf tree runs its script. Against its vector files, `k5 vectors` fails exactly one check,
-  `p2mr_spend_depth_zero_missing_signature`: this POC's verifier and this node accept that
-  unsigned depth-zero spend (step "Depth zero" above), 0.13.0 refuses it. Pull request 2382
+* **BIP 360 moved.** Pull request 2388 (Jeremy Rubin, opened 2026-12-04, merged on 2026-12-09 as
+  `c1adae92`) made it 0.13.0: a one-leaf tree runs its script. On 2026-12-09 this POC's verifier
+  and its node accepted the unsigned depth-zero spend that 0.13.0 refuses
+  (`p2mr_spend_depth_zero_missing_signature`); since 2026-12-11 (lot K10) both refuse it, and the
+  signed depth-zero spend is mined (step "Depth zero" above). Pull request 2382
   (0.12.2: the control byte rule stated as a failure, an explicit 0x00 hash type and a depth-zero
   annex in the vectors): 111 checks of 111 pass. `k5` refuses one-leaf trees for receiving under
   any version.
@@ -136,7 +138,7 @@ output type. As of 2026-12-09:
   keep them; and in `bmk-core`, the "post-quantum leaf exception" of BIP 362, which becomes live as
   soon as a leaf can demand such a signature.
 * **What this POC's node becomes**: the branch is one developer's regtest implementation of BIP
-  360 0.12.1, not the drafts' code. When the drafts publish code, `node.sh` builds it the same
+  360 0.13.0, not the drafts' code. When the drafts publish code, `node.sh` builds it the same
   way (repository and commit are variables), and the smoke steps carry over with new leaves.
 
 ## What breaks or is missing
@@ -176,7 +178,7 @@ output type. As of 2026-12-09:
 * `poc-k5-build` and the volume `poc-k5-build`: removed after the build.
 * `poc-k5-node`: started by each smoke run on a fresh chain, removed at its end; no port
   published.
-* Image `poc-k5-node:58fcec0` (113 MB): **kept**, the smoke test needs it and M3d may reuse it;
+* Image `poc-k5-node:31bea03` (113 MB): **kept** (the image `poc-k5-node:58fcec0` of the first run too, until `sh node.sh clean`), the smoke test needs it and M3d may reuse it;
   `sh node.sh clean` removes it. The `docker build` of that image left about 32 MB of build cache.
 * Disk: `target/` 91 MB; `$K5_WORK` about 90 MB (sources 74 MB, binaries 16 MB); the image 113 MB.
 
