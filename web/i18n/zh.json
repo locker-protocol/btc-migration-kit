@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "语言",
-    "skip": "跳到检查"
+    "skip": "跳到检查",
+    "github": "GitHub 上的源代码"
   },
   "hero": {
     "eyebrow": "免费、开源的地址检查",

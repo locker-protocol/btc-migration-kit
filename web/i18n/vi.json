@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "Ngôn ngữ",
-    "skip": "Đi tới phần kiểm tra"
+    "skip": "Đi tới phần kiểm tra",
+    "github": "Mã nguồn trên GitHub"
   },
   "hero": {
     "eyebrow": "Kiểm tra địa chỉ miễn phí, mã nguồn mở",

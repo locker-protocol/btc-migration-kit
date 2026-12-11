@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { KIT_DIR, SITE, WEB_DIR, build, csp, pathOf, renderPage, tree, urlOf } from './build.mjs';
+import { KIT_DIR, REPO, SITE, WEB_DIR, build, csp, pathOf, renderPage, tree, urlOf } from './build.mjs';
 import { LUCIDE } from './icons.js';
 import { FactsUnreadable, esploraFacts } from './esplora-facts.js';
 import { CANDIDATES, EXCLUDED, ORIGIN, asBrowser, judge } from './servers.mjs';
@@ -123,6 +123,20 @@ test('PASSING: the offline and server checks classify as the kit does, and every
     assert.ok(html.includes(escaped(dict.hero.title_1)), `${lang}: its own heading`);
     // The migration itself, in its own words: a new SegWit address, never a Taproot one.
     assert.ok(html.includes('id="move"') && html.includes(escaped(dict.move.s1_text)) && dict.move.s1_text.includes('bc1q') && dict.move.s1_text.includes('bc1p'), `${lang}: the migration section`);
+  }
+});
+
+test('PASSING: every page links to the public repository from a corner ribbon and from its footer, named in its own language', () => {
+  assert.equal(REPO, 'https://github.com/btcmigrationkit/btc-migration-kit');
+  assert.ok(LUCIDE.github, 'the GitHub mark is drawn by the page, from no CDN');
+  for (const lang of LANGUAGES) {
+    const html = page(lang);
+    const label = load(lang).header.github;
+    assert.ok(label && label.includes('GitHub'), `${lang}: the label names GitHub`);
+    assert.ok(html.includes(`<a class="gh-ribbon" href="${REPO}" aria-label="${escaped(label)}">`), `${lang}: the ribbon`);
+    assert.ok(html.includes(`<a class="foot-repo" href="${REPO}">`) && html.includes(`${escaped(label)}</a>`), `${lang}: the footer link`);
+    // NEUTRAL: the links only lead there; the page loads nothing from GitHub.
+    assert.ok(!/(src|href)="https:\/\/[^"]*github[^"]*\.(js|css|png|svg|woff2?)"/.test(html), `${lang}: nothing loaded from GitHub`);
   }
 });
 

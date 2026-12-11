@@ -25,7 +25,7 @@ import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
-import { build } from './build.mjs';
+import { REPO, build } from './build.mjs';
 import { LANGUAGES, RTL } from './i18n/check.mjs';
 
 const CHROME = process.env.CHROME_BIN;
@@ -263,6 +263,7 @@ check('DERIVED: a pasted list with three faults says each of them and adds the t
 const wide = [];
 const wrongDir = [];
 const low = [];
+const ribbon = [];
 for (const lang of LANGUAGES) {
   await viewport(1280);
   const ok = await open(lang === 'en' ? 'index.html' : `${lang}/index.html`);
@@ -283,6 +284,20 @@ for (const lang of LANGUAGES) {
     if (!(await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`))) wide.push(`${lang}@${width}`);
     // The header holds on one line: the language button is no taller than the logo's row.
     if (!(await evaluate(`document.querySelector('.langs summary').getBoundingClientRect().height <= 40`))) wide.push(`${lang}@${width}: language button`);
+    // The corner ribbon covers no point of the language button, its band answers a click with the
+    // repository, and it sits in the corner on the button's side (left in Arabic and Hebrew).
+    const corner = await evaluate(`(() => {
+      window.scrollTo(0, 0);
+      const s = document.querySelector('.langs summary').getBoundingClientRect();
+      const points = [[s.left + 2, s.top + 2], [s.right - 2, s.top + 2], [s.left + 2, s.bottom - 2], [s.right - 2, s.bottom - 2], [(s.left + s.right) / 2, (s.top + s.bottom) / 2]];
+      const free = points.every(([x, y]) => document.querySelector('.langs').contains(document.elementFromPoint(x, y)));
+      const b = document.querySelector('.gh-ribbon span').getBoundingClientRect();
+      const hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      const link = hit && hit.closest('.gh-ribbon');
+      const left = (b.left + b.right) / 2 < window.innerWidth / 2;
+      return [free, !!link && link.href === ${JSON.stringify(REPO)}, left === (document.documentElement.dir === 'rtl')];
+    })()`);
+    if (!corner.every(Boolean)) ribbon.push(`${lang}@${width}: ${JSON.stringify(corner)}`);
   }
   await shoot(lang, 1280, false);
   await shoot(`${lang}-phone`, 390);
@@ -290,6 +305,7 @@ for (const lang of LANGUAGES) {
 check('INVERSE: in the sixteen languages the module loads, Arabic and Hebrew right to left, the others left to right', wrongDir.length === 0, wrongDir.join(' '));
 check('DERIVED: no page is wider than a desktop window or a phone, and its header holds on one line, in any language', wide.length === 0, wide.join(' '));
 check('PASSING: in every language the address field is on the first screen of a laptop (1280 by 800) and of a phone', low.length === 0, low.join(' '));
+check('DERIVED: in every language, on a laptop and a phone, the GitHub ribbon covers nothing of the language button, opens the repository, and sits on the button\'s side', ribbon.length === 0, ribbon.join(' '));
 const consoleAfter = events.filter((e) => e.method === 'Runtime.consoleAPICalled' || e.method === 'Runtime.exceptionThrown');
 check('DERIVED: the pages write nothing to the console', consoleCalls.length === 0 && consoleAfter.length === consoleCalls.length,
   consoleAfter.map((e) => JSON.stringify(e.params).slice(0, 200)).join(' '));

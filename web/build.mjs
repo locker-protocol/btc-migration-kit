@@ -22,6 +22,8 @@ export const WEB_DIR = dirname(fileURLToPath(import.meta.url));
 export const KIT_DIR = join(WEB_DIR, '..');
 /** Where the site is served. Canonical addresses, alternates and the sitemap name it. */
 export const SITE = 'https://btcmigrationkit.com';
+/** The public repository: the page links to it from its corner ribbon and its footer. */
+export const REPO = 'https://github.com/btcmigrationkit/btc-migration-kit';
 /** The page's own files; og.png is the picture a shared link shows, touch-icon.png the mark a phone
  * puts on its home screen (both drawn by web/og.mjs). */
 export const ASSETS = ['style.css', 'app.js', 'model.js', 'esplora-facts.js', 'icons.js', 'logo.svg', 'og.png', 'touch-icon.png', 'LICENSE-Lucide.txt'];
@@ -119,6 +121,7 @@ export function renderPage(lang, template, wasmSha256, bip362) {
     csp: csp(),
     canonical: urlOf(lang),
     site: SITE,
+    repo: REPO,
     root,
     home: './',
     alternates,

@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "Lingua",
-    "skip": "Vai alla verifica"
+    "skip": "Vai alla verifica",
+    "github": "Codice sorgente su GitHub"
   },
   "hero": {
     "eyebrow": "Verifica degli indirizzi gratuita e open source",

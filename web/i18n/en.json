@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "Language",
-    "skip": "Skip to the check"
+    "skip": "Skip to the check",
+    "github": "Source code on GitHub"
   },
   "hero": {
     "eyebrow": "Free, open-source address check",

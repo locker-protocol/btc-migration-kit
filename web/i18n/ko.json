@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "언어",
-    "skip": "확인으로 건너뛰기"
+    "skip": "확인으로 건너뛰기",
+    "github": "GitHub의 소스 코드"
   },
   "hero": {
     "eyebrow": "무료 오픈소스 주소 확인",

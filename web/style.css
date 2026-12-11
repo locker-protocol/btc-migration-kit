@@ -75,6 +75,28 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* Header */
 .top { border-bottom: 1px solid var(--line); }
+/* The corner ribbon to the public repository: a band across the top corner on the side of the
+   language button (right, or left in Arabic and Hebrew). Only the band takes the pointer. */
+.gh-ribbon { position: absolute; top: 0; inset-inline-end: 0; width: 120px; height: 120px; overflow: hidden; z-index: 30; pointer-events: none; text-decoration: none; }
+.gh-ribbon span { position: absolute; top: 26px; right: -42px; width: 170px; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  transform: rotate(45deg); background: var(--orange, #f7931a); color: #0a0d14; font-size: 13px; font-weight: 750; letter-spacing: .02em;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35); pointer-events: auto; }
+[dir="rtl"] .gh-ribbon span { right: auto; left: -42px; transform: rotate(-45deg); }
+.gh-ribbon:hover span, .gh-ribbon:focus-visible span { filter: brightness(1.08); }
+.gh-ribbon:focus-visible { outline: none; }
+.gh-ribbon:focus-visible span { outline: 2px solid #fff; outline-offset: 2px; }
+/* Below 1330 px the header's own margin cannot keep the language button out of the band, which
+   crosses the header between 10 and 86 px from the corner: the header keeps 104 px clear. */
+@media (max-width: 1330px) { .top .wrap { padding-inline-end: 104px; } }
+/* On a phone, a smaller ribbon: its band crosses the header within 53 px of the corner. */
+@media (max-width: 600px) {
+  .gh-ribbon { width: 84px; height: 84px; }
+  .gh-ribbon span { top: 16px; right: -38px; width: 130px; height: 24px; font-size: 11px; gap: 4px; }
+  [dir="rtl"] .gh-ribbon span { left: -38px; }
+  .top .wrap { padding-inline-end: 62px; }
+}
+.foot-repo { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; }
+.foot-repo:hover { color: var(--ink); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: 20px; }
 .logo { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .logo img { width: 40px; height: 40px; display: block; }

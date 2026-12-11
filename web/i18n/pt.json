@@ -8,7 +8,8 @@
   },
   "header": {
     "language": "Idioma",
-    "skip": "Ir para a verificação"
+    "skip": "Ir para a verificação",
+    "github": "Código-fonte no GitHub"
   },
   "hero": {
     "eyebrow": "Verificação de endereços gratuita e de código aberto",
