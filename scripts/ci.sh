@@ -21,13 +21,15 @@
 #            compared byte for byte with wasm/pkg/manifest.json, then its tests
 #            (wasm/build.mjs --check, wasm/module.test.mjs); needs the tools wasm/build.mjs pins
 #            (WASM_PACK_CACHE and LLVM_BIN name where they are)
+#   web      the address-check page (web/): built twice and compared byte for byte, then its tests
+#            (web/build.mjs --check, web/page.test.mjs) against the module of wasm/pkg/
 #   repo     the repository itself: its documents' links, no product name of its authors, no em dash
 #            or emoji, the workflow running exactly these steps (scripts/repo-checks.mjs and its tests)
 set -u -o pipefail
 
 cd "$(dirname "$0")/.."
 
-STEPS=(build test clippy fmt deny vectors wasm repo)
+STEPS=(build test clippy fmt deny vectors wasm web repo)
 
 step_build() { cargo build --locked --release --workspace; }
 step_test() { cargo test --locked --release --workspace --no-fail-fast; }
@@ -43,6 +45,7 @@ step_vectors() {
     PYTHONDONTWRITEBYTECODE=1 python3 -I bench/differential/diff.py --reference "$KIT_REFERENCE_DIR" vectors
 }
 step_wasm() { node wasm/build.mjs --check && node --test wasm/module.test.mjs; }
+step_web() { node web/build.mjs --check && node --test web/page.test.mjs; }
 step_repo() { node scripts/repo-checks.mjs && node --test scripts/repo-checks.test.mjs; }
 
 if [ "${1:-}" = "--list" ]; then

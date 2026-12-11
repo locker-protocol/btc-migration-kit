@@ -37,6 +37,24 @@ Coldcard export, the PDF report and the differential bench (M1c).
 | `NOT_EXPOSED` | Reserved for output types that require a post-quantum signature on every path. No type qualifies today, so it is never assigned. | `NONE` |
 | `UNDETERMINED` | The data establish no other level (partial history, unknown output type, invalid key). | `MIGRATE` |
 
+## The address-check page
+
+`web/` holds a static page for a person without the command line: paste addresses, and the kit's
+WebAssembly module classifies them in the browser.
+
+* **On this computer**, by default: only the addresses are read. An address that shows its key
+  (P2PK, Taproot) is `EXPOSED_AT_REST` at once; for the others the page says that only the chain
+  can tell. Nothing is sent.
+* **From a server**, only when the person chooses one and ticks that it will see the addresses:
+  mempool.space or blockstream.info (Esplora). The page reads each address's statistics, unspent
+  outputs and a few transactions at one tip, writes `chain-facts/1` facts (`history: partial`)
+  and the module classifies them as `bmk scan` would; the facts and the report can be downloaded.
+
+Its Content-Security-Policy opens the page's own files and those two servers only. `node web/build.mjs`
+writes `web/dist/` (the page and the module from `wasm/pkg/`, with a manifest of SHA-256), the same
+bytes from the same sources; `node --test web/page.test.mjs` holds it to the module; `web/smoke.mjs`
+drives it in a headless Chrome on the developer's machine (`CHROME_BIN=...`).
+
 ## What it does not do
 
 * **No keys.** It never receives, derives or prints a private key, an extended private key or a
@@ -308,6 +326,8 @@ workspace.
   change with the folder it is built in.
 * `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers, and the
   comparison of `index-tables` with btc-exposure-index's scanner on the same chain.
+* `web/`: the address-check page, a static page that runs the WebAssembly module in the browser
+  (see "The address-check page" below).
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).
 * `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),
