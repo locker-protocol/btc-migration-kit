@@ -103,6 +103,7 @@ bmk-facts full  --rest http://127.0.0.1:8332 --index-dir index/ --network bitcoi
 bmk-facts light --electrum 127.0.0.1:50001 --network bitcoin --descriptor-file wallet.json --out facts.json
 bmk-facts utxos --rpc http://127.0.0.1:8332 --rpc-cookie ~/.bitcoin/.cookie --network bitcoin --xpub zpub... --out facts.json
 bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.json --out facts.json
+bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/ [--height H]
 ```
 
 * `full`: Bitcoin Core 30 or later with `-rest=1`. A local index of every block of the best chain
@@ -119,6 +120,14 @@ bmk-facts tables --tables btc-exposure-index-975019/ --facts facts-at-975019.jso
   outputs come out `UNDETERMINED`. A script counts as used when it holds an unspent output.
 * `tables`: adds the records of a chain-wide index to facts read at the tables' height, after
   checking each table against the `SHA256SUMS` of its directory.
+* `index-tables`: writes, from the local index of `full`, the three tables of a chain-wide index in
+  the format of [btc-exposure-index](https://github.com/duncan0k/btc-exposure-index) (section 5 of
+  its extraction rules), at the index's tip or at `--height`, with their `SHA256SUMS`: every key
+  hash and script hash published or revealed on the indexed chain and funded there as the matching
+  type, read from the outputs each input really spends. `tables` reads them as it reads the
+  published ones. On a regtest chain with a reorganisation, the three files are byte for byte those
+  of btc-exposure-index's scanner (`regtest/tables-diff.sh`). btc-exposure-index stays the reference
+  for its snapshot at block 975,019; a mainnet rebuild with this command has not been compared yet.
 
 * `--xpub` with a plain `xpub` scans the four usual single-key types (`pkh`, `sh(wpkh)`, `wpkh`,
   `tr`); a `ypub` scans `sh(wpkh)` and a `zpub` scans `wpkh`; each covers the receive and change
@@ -222,6 +231,8 @@ cargo deny check                                  # deny.toml: licences, sources
 BIP362_TEXT=/path/to/bip-0362.md cargo test -- --include-ignored
 KIT_REGTEST_DATA=/tmp/kit-regtest KIT_REFERENCE_DIR=/path/to/pubkey-exposure-classification \
     sh regtest/run.sh                             # the nine regtest scenarios, in containers
+KIT_DIFF_DATA=/tmp/kit-tables-diff BTC_INDEXER=/path/to/btc-exposure-index/btc-indexer/target/release/btc-indexer \
+    sh regtest/tables-diff.sh                     # index-tables against btc-exposure-index's scanner
 python3 -I bench/differential/diff.py --reference /path/to/pubkey-exposure-classification vectors
 ```
 
@@ -262,7 +273,8 @@ workspace.
   compares byte for byte; `node --test wasm/module.test.mjs` holds the module to `bmk scan`. The
   crate is a member of the workspace on purpose: built by a path from outside it, the module would
   change with the folder it is built in.
-* `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers.
+* `regtest/`: the scenarios of the study played on Bitcoin Core and electrs in containers, and the
+  comparison of `index-tables` with btc-exposure-index's scanner on the same chain.
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).
 * `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),

@@ -9,6 +9,12 @@ bmk-facts: writes the chain facts that `bmk scan` reads, from a source you run.
       Bitcoin Core with -rest=1 (30 or later): a local index of every block of the best chain,
       complete history, reorganisations dropped. The node is never asked about a script.
   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
+  bmk-facts index-tables --index-dir DIR --network N --out DIR [--height H]
+      Writes the tables of a chain-wide index, in the format of btc-exposure-index, from the local
+      index of index-sync: every key hash and script hash published or revealed on the indexed
+      chain and funded there as the matching type, read from the outputs each input really spends.
+      At the index's tip, or at height H of its chain. DIR must be new or empty; SHA256SUMS is
+      written last. `tables` reads them back.
   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N INPUTS --out PATH
                    [--gap-limit N] [--allow-remote]
       Bitcoin Core's UTXO set (scantxoutset, with the node's cookie file): the unspent outputs at

@@ -190,6 +190,12 @@ impl EvidenceIndex {
     pub fn history(&self) -> History {
         self.history
     }
+
+    /// Every derived commitment recorded, in order: the hashes a chain-wide table of published
+    /// keys and revealed scripts would hold for this evidence, before its funded filter.
+    pub fn lookups(&self) -> impl Iterator<Item = &Lookup> {
+        self.lookups.keys()
+    }
 }
 
 impl ChainFacts for EvidenceIndex {

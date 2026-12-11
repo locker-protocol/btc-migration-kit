@@ -23,6 +23,7 @@ use bmk_core::facts::{ChainTip, History, TxRef};
 use bmk_core::EvidenceIndex;
 
 use crate::rest::{parse_spent_txouts, Rest};
+use crate::tables::{build_tables, BuiltTables, Funded};
 
 pub struct Store {
     dir: PathBuf,
@@ -64,6 +65,19 @@ impl Replayed {
     /// Used for the gap limit: some confirmed transaction funds or spends it.
     pub fn used(&self, script: &Script) -> bool {
         self.tx_counts.get(script).is_some_and(|n| *n > 0)
+    }
+
+    /// The tables of a chain-wide index in the format of `btc-exposure-index`, for the replayed
+    /// chain: the commitments of its published keys and revealed scripts, each kept where some
+    /// output of the chain funds it as the matching type (see [`crate::tables::build_tables`]).
+    pub fn tables(&self) -> BuiltTables {
+        let mut funded = Funded::default();
+        for (_, tx, _) in self.txs.values() {
+            for out in &tx.output {
+                funded.add(out.script_pubkey.as_bytes());
+            }
+        }
+        build_tables(self.evidence.lookups(), &funded)
     }
 }
 
@@ -195,10 +209,20 @@ impl Store {
 
     /// Replays the stored chain from its first block.
     pub fn replay(&self, network: Network) -> Result<Replayed, String> {
-        let tip = ChainTip {
-            height: self.chain.len().checked_sub(1).ok_or("the index is empty")? as u32,
-            hash: *self.chain.last().ok_or("the index is empty")?,
+        self.replay_to(network, None)
+    }
+
+    /// Replays the stored chain from its first block up to `height` included, or to its tip.
+    pub fn replay_to(&self, network: Network, height: Option<u32>) -> Result<Replayed, String> {
+        let stored_tip = self.chain.len().checked_sub(1).ok_or("the index is empty")?;
+        let last = match height {
+            Some(h) if h as usize > stored_tip => {
+                return Err(format!("height {h} is past the index's tip, {stored_tip}; run index-sync"));
+            }
+            Some(h) => h as usize,
+            None => stored_tip,
         };
+        let tip = ChainTip { height: last as u32, hash: self.chain[last] };
         let mut r = Replayed {
             tip,
             evidence: EvidenceIndex::new(network, tip, History::Complete, false),
@@ -210,7 +234,7 @@ impl Store {
             inputs_checked: 0,
         };
         let mut unspent: BTreeMap<OutPoint, (ScriptBuf, Amount, u32)> = BTreeMap::new();
-        for (height, hash) in self.chain.iter().enumerate() {
+        for (height, hash) in self.chain.iter().enumerate().take(last + 1) {
             let height = height as u32;
             let (block, spent) = self.load(hash)?;
             for (i, tx) in block.txdata.iter().enumerate() {

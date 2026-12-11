@@ -5,6 +5,7 @@
 //!   bmk-facts full   --rest http://HOST:PORT --index-dir DIR --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts index-sync --rest http://HOST:PORT --index-dir DIR [--allow-remote]
+//!   bmk-facts index-tables --index-dir DIR --network N --out DIR [--height H]
 //!   bmk-facts utxos  --rpc http://HOST:PORT --rpc-cookie FILE --network N (inputs as above) --out PATH
 //!                    [--gap-limit N] [--allow-remote]
 //!   bmk-facts tables --tables DIR --facts PATH --out PATH
@@ -30,11 +31,12 @@ use bmk_inputs::descriptors::{
     parse_descriptor, parse_descriptor_file_noting, resolve_cosigner_sections, ParsedDescriptor,
 };
 use bmk_inputs::xpub::parse_xpub;
-use bmk_sources::tables::{lookup_kind, IndexTables};
+use bmk_sources::tables::{self, lookup_kind, IndexTables};
 use bmk_sources::{electrum, full, index, light, network_of_chain, rest, rpc, utxoset, Provenance, Reach};
 use serde_json::{json, Value};
 
-const USAGE: &str = "usage: bmk-facts light|full|index-sync|utxos|tables|electrum-tip ... (see bmk-facts --help)";
+const USAGE: &str =
+    "usage: bmk-facts light|full|index-sync|index-tables|utxos|tables|electrum-tip ... (see bmk-facts --help)";
 const HELP: &str = include_str!("help.txt");
 const MAX_GAP_LIMIT: u32 = 100_000;
 /// The input size limits of `bmk scan`: facts 256 MiB, descriptor files and address lists 64 MiB.
@@ -324,6 +326,28 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             eprintln!(
                 "index: {} block(s) read; best chain 0 to {} ({})",
                 report.added, report.tip.height, report.tip.hash
+            );
+            Ok(())
+        }
+        "index-tables" => {
+            let network = a.network()?;
+            let store = index::Store::open(&PathBuf::from(a.get("index-dir")?)).map_err(source)?;
+            let height = match a.opt("height") {
+                Some(h) => Some(h.parse::<u32>().map_err(|_| usage("--height must be a block height"))?),
+                None => None,
+            };
+            let replayed = store.replay_to(network, height).map_err(source)?;
+            let built = replayed.tables();
+            let out = PathBuf::from(a.get("out")?);
+            tables::write_tables(&out, &built, replayed.tip.height).map_err(|e| Failure(5, e))?;
+            eprintln!(
+                "tables at height {} ({}): {} key hash(es), {} 20-byte and {} 32-byte script hash(es), in {}",
+                replayed.tip.height,
+                replayed.tip.hash,
+                built.pubkey_hash.len(),
+                built.script_hash_20.len(),
+                built.script_hash_32.len(),
+                out.display()
             );
             Ok(())
         }

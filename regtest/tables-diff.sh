@@ -1,0 +1,97 @@
+#!/bin/sh
+# The kit's index tables against those of btc-exposure-index's scanner, on one regtest chain.
+#
+# A Bitcoin Core 32.1 container of its own (kit-tables-diff-bitcoind, -blocksxor=0, REST on
+# 127.0.0.1 only) plays the kit's scenarios (scenarios/build.py), syncs the kit's index, has the
+# block of scenario 8 reorganised away, and mines 101 more blocks. At height H = tip - 100 (the
+# reference exports a chain list only 100 blocks deep), the kit writes its tables with
+# `bmk-facts index-tables`, and the reference scanner exports its best-chain list over RPC and
+# scans copies of the node's block files whose regtest record magic is rewritten to mainnet's, as
+# its own tests/old-vs-new/regtest.sh does. The three tables are compared record by record. The
+# container, its volume and the copied cookie are removed at the end (KIT_KEEP=1 keeps the
+# container).
+#
+#   KIT_DIFF_DATA=/some/work/dir BTC_INDEXER=/path/to/btc-indexer sh regtest/tables-diff.sh
+#
+# Expects target/release/bmk-facts (cargo build --release --workspace) and the reference scanner
+# built with `cargo build --release --locked` in btc-exposure-index/btc-indexer.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+KIT=$(cd "$HERE/.." && pwd)
+DATA=${KIT_DIFF_DATA:?set KIT_DIFF_DATA to a work directory}
+INDEXER=${BTC_INDEXER:?set BTC_INDEXER to the reference scanner, btc-indexer}
+FACTS=${BMK_FACTS_BIN:-$KIT/target/release/bmk-facts}
+PORT=${KIT_DIFF_PORT:-47653}
+CORE_IMAGE=bitcoin/bitcoin:32.1
+CORE=kit-tables-diff-bitcoind
+VOL=kit-tables-diff-cookie
+fail() { echo "tables-diff: FAIL: $*" >&2; exit 1; }
+for tool in docker python3; do command -v "$tool" >/dev/null || fail "$tool is needed"; done
+[ -x "$FACTS" ] || fail "build the workspace first (cargo build --release --workspace)"
+[ -x "$INDEXER" ] || fail "BTC_INDEXER is not an executable"
+if docker ps -a --format '{{.Names}}' | grep -qx "$CORE"; then
+    fail "a container named $CORE already exists; remove it first (docker rm -f $CORE)"
+fi
+
+RUN=$(date +%Y%m%d%H%M%S)
+OUT=$DATA/run-$RUN
+mkdir -p "$OUT"
+COOKIE=$OUT/rpc-cookie
+cleanup() {
+    rm -f "$COOKIE"
+    if [ "${KIT_KEEP:-0}" != 1 ]; then
+        docker rm -f "$CORE" >/dev/null 2>&1 || true
+        docker volume rm "$VOL" >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup EXIT
+
+cli() { docker exec "$CORE" bitcoin-cli -regtest -rpccookiefile=/cookie/.cookie "$@"; }
+
+docker volume create "$VOL" >/dev/null
+docker run --rm -v "$VOL:/cookie" --entrypoint sh "$CORE_IMAGE" -c 'chown bitcoin:bitcoin /cookie && chmod 755 /cookie'
+docker run -d --name "$CORE" -p "127.0.0.1:$PORT:18443" -v "$VOL:/cookie" "$CORE_IMAGE" \
+    -regtest -server=1 -rest=1 -txindex=1 -blocksxor=0 \
+    -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 \
+    -rpccookiefile=/cookie/.cookie -rpccookieperms=all \
+    -fallbackfee=0.0002 -acceptnonstdtxn=1 -persistmempool=0 >/dev/null
+i=0
+until cli getblockcount >/dev/null 2>&1; do
+    i=$((i + 1))
+    [ "$i" -lt 120 ] || fail "bitcoind did not answer"
+    sleep 1
+done
+
+export KIT_CORE_CONTAINER="$CORE"
+KIT_RUN=$RUN python3 -I "$HERE/scenarios/build.py" build --out "$OUT" >"$OUT/build.log" 2>&1 ||
+    fail "scenario build: $(tail -1 "$OUT/build.log")"
+REST=http://127.0.0.1:$PORT
+"$FACTS" index-sync --rest "$REST" --index-dir "$OUT/index" 2>"$OUT/sync-before.log" ||
+    fail "index-sync before the reorganisation: $(tail -1 "$OUT/sync-before.log")"
+"$FACTS" index-tables --index-dir "$OUT/index" --network regtest --out "$OUT/kit-before" 2>"$OUT/tables-before.log" ||
+    fail "index-tables before the reorganisation: $(tail -1 "$OUT/tables-before.log")"
+python3 -I "$HERE/scenarios/build.py" reorg --out "$OUT" >"$OUT/reorg.log" 2>&1 || fail "reorg: $(tail -1 "$OUT/reorg.log")"
+cli generatetodescriptor 101 "raw(51)" >/dev/null
+TIP=$(cli getblockcount)
+H=$((TIP - 100))
+"$FACTS" index-sync --rest "$REST" --index-dir "$OUT/index" 2>"$OUT/sync.log" ||
+    fail "index-sync: $(tail -1 "$OUT/sync.log")"
+for n in 1 2; do
+    "$FACTS" index-tables --index-dir "$OUT/index" --network regtest --height "$H" --out "$OUT/kit-$n" \
+        2>"$OUT/tables-$n.log" || fail "index-tables: $(tail -1 "$OUT/tables-$n.log")"
+done
+
+docker cp "$CORE:/cookie/.cookie" "$COOKIE" >/dev/null
+chmod 600 "$COOKIE"
+"$INDEXER" --export-chain-list "$REST/" "$COOKIE" "$H" "$OUT/chain-list.txt" >"$OUT/export.log" 2>&1 ||
+    fail "the reference's chain export: $(tail -1 "$OUT/export.log")"
+rm -f "$COOKIE"
+cli stop >/dev/null
+docker wait "$CORE" >/dev/null
+docker cp "$CORE:/home/bitcoin/.bitcoin/regtest/blocks" "$OUT/node-blocks" >/dev/null
+
+python3 -I "$HERE/tables-diff.py" magic "$OUT/node-blocks" "$OUT/scan-blocks"
+"$INDEXER" --scan-blocks "$OUT/scan-blocks" "$OUT/reference" "$OUT/chain-list.txt" >"$OUT/scan.log" 2>&1 ||
+    fail "the reference's scan: $(tail -1 "$OUT/scan.log")"
+
+python3 -I "$HERE/tables-diff.py" compare --run "$OUT" --height "$H"

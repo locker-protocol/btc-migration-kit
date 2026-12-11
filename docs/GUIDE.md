@@ -50,6 +50,10 @@ what each mode sends, and what you get back.
 | `utxos` | your Bitcoin Core over RPC (`scantxoutset`, with the node's cookie file) | every script of your wallet, to your own node | none | hash-committed outputs come out `UNDETERMINED` |
 | `tables` | the tables of a chain-wide index, on disk | nothing: the files are read locally, after checking their `SHA256SUMS` | adds index records to facts read at the tables' height | evidence where the index holds a record |
 
+`bmk-facts index-tables --index-dir index/ --network bitcoin --out tables/` writes such tables
+yourself, from the local index of `full`, in the format of btc-exposure-index (`--height H` for a
+height of the indexed chain); `tables` then reads them like the published ones.
+
 Examples:
 
 ```

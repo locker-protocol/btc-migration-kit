@@ -8,6 +8,10 @@
 //! | `script_hash_index_20.bin` | 20 | funded P2SH programs of revealed scripts (P2SH and P2SH-P2WSH forms) |
 //! | `script_hash_index_32.bin` | 32 | funded P2WSH programs of revealed scripts |
 //!
+//! The kit also writes tables in this format from its own index (see [`build_tables`] and
+//! [`write_tables`]): the same three files and the same funded filter, computed from the outputs a
+//! transaction really spends rather than from the shape of its inputs.
+//!
 //! Before any lookup, every file is checked against the `SHA256SUMS` of the tables' directory: a
 //! table whose digest differs is refused, never read. The index checks the derived condition only
 //! within the limits its document lists (section 11.2): a program found is evidence of exposure; a
@@ -15,9 +19,9 @@
 //! `history: partial`, and the kit gives `UNDETERMINED` where no other evidence exists (section
 //! 11.4 of that document; BIP 362, fail-closed rule).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use bitcoin::hashes::{sha256, Hash, HashEngine};
@@ -75,6 +79,132 @@ pub fn lookup_kind(lookup: &Lookup) -> &'static str {
         Lookup::ScriptSha256(_) => "script_sha256",
         Lookup::TapNode(_) => "tap_node",
     }
+}
+
+/// The funded sets of section 4 of the index's rules: the program of every output created on the
+/// chain, spent or not, by type. Types are recognised by their exact bytes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Funded {
+    pub p2pkh: BTreeSet<[u8; 20]>,
+    pub p2wpkh: BTreeSet<[u8; 20]>,
+    pub p2sh: BTreeSet<[u8; 20]>,
+    pub p2wsh: BTreeSet<[u8; 32]>,
+}
+
+impl Funded {
+    /// Adds the program of an output, if its script is P2PKH, P2WPKH, P2SH or P2WSH.
+    pub fn add(&mut self, script_pubkey: &[u8]) {
+        match script_pubkey {
+            [0x76, 0xa9, 0x14, program @ .., 0x88, 0xac] => {
+                if let Ok(h) = <[u8; 20]>::try_from(program) {
+                    self.p2pkh.insert(h);
+                }
+            }
+            [0xa9, 0x14, program @ .., 0x87] => {
+                if let Ok(h) = <[u8; 20]>::try_from(program) {
+                    self.p2sh.insert(h);
+                }
+            }
+            [0x00, 0x14, program @ ..] => {
+                if let Ok(h) = <[u8; 20]>::try_from(program) {
+                    self.p2wpkh.insert(h);
+                }
+            }
+            [0x00, 0x20, program @ ..] => {
+                if let Ok(h) = <[u8; 32]>::try_from(program) {
+                    self.p2wsh.insert(h);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The records of the three tables, sorted and without duplicates.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BuiltTables {
+    pub pubkey_hash: BTreeSet<[u8; 20]>,
+    pub script_hash_20: BTreeSet<[u8; 20]>,
+    pub script_hash_32: BTreeSet<[u8; 32]>,
+}
+
+impl BuiltTables {
+    /// The records of `t`, in file order.
+    pub fn records(&self, t: Table) -> Vec<&[u8]> {
+        match t {
+            Table::PubkeyHash => self.pubkey_hash.iter().map(|r| &r[..]).collect(),
+            Table::ScriptHash20 => self.script_hash_20.iter().map(|r| &r[..]).collect(),
+            Table::ScriptHash32 => self.script_hash_32.iter().map(|r| &r[..]).collect(),
+        }
+    }
+}
+
+/// The three tables of section 5 of the index's rules, from the derived commitments of the
+/// published keys and revealed scripts (an [`bmk_core::EvidenceIndex`]'s lookups) and the funded
+/// sets: each commitment is kept only where it is funded as the matching type.
+///
+/// | Commitment | Kept if funded as | Table |
+/// | --- | --- | --- |
+/// | key hash `K_i(x)` | P2PKH or P2WPKH | `pubkey_hash_index.bin` |
+/// | wrapped key hash `W_i(x)` | P2SH | `pubkey_hash_index.bin` |
+/// | `HASH160(S)`, `HASH160(0x0020 ‖ SHA256(S))` | P2SH | `script_hash_index_20.bin` |
+/// | `SHA256(S)`, a leaf or branch hash | P2WSH | `script_hash_index_32.bin` |
+pub fn build_tables<'a>(lookups: impl IntoIterator<Item = &'a Lookup>, funded: &Funded) -> BuiltTables {
+    let mut out = BuiltTables::default();
+    for lookup in lookups {
+        match lookup {
+            Lookup::KeyHash(h) if funded.p2pkh.contains(h) || funded.p2wpkh.contains(h) => {
+                out.pubkey_hash.insert(*h);
+            }
+            Lookup::WrappedKeyHash(h) if funded.p2sh.contains(h) => {
+                out.pubkey_hash.insert(*h);
+            }
+            Lookup::ScriptHash(h) | Lookup::WrappedScriptHash(h) if funded.p2sh.contains(h) => {
+                out.script_hash_20.insert(*h);
+            }
+            Lookup::ScriptSha256(h) | Lookup::TapNode(h) if funded.p2wsh.contains(h) => {
+                out.script_hash_32.insert(*h);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Writes `tables` at `height` into `dir`, which must be new or empty: the three tables,
+/// `last_indexed_height`, then `SHA256SUMS` listing the four. Each file is written under a
+/// temporary name, synced and renamed, `SHA256SUMS` last, so a directory with a `SHA256SUMS` has
+/// all its files. Returns the SHA-256 of each file, hex.
+pub fn write_tables(dir: &Path, tables: &BuiltTables, height: u32) -> Result<BTreeMap<String, String>, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.next().is_some() {
+        return Err(format!("{}: not empty; the tables are written into a new directory", dir.display()));
+    }
+    let write = |name: &str, chunks: &[&[u8]]| -> Result<String, String> {
+        let tmp = dir.join(format!("{name}.tmp"));
+        let mut f = File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        let mut engine = sha256::Hash::engine();
+        for chunk in chunks {
+            f.write_all(chunk).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            engine.input(chunk);
+        }
+        f.sync_all().map_err(|e| format!("{}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, dir.join(name)).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        Ok(sha256::Hash::from_engine(engine).to_byte_array().to_lower_hex_string())
+    };
+    let mut digests = BTreeMap::new();
+    let mut sums = String::new();
+    for t in Table::ALL {
+        let digest = write(t.file_name(), &tables.records(t))?;
+        sums.push_str(&format!("{digest}  {}\n", t.file_name()));
+        digests.insert(t.file_name().to_string(), digest);
+    }
+    let height_line = format!("{height}\n");
+    let digest = write("last_indexed_height", &[height_line.as_bytes()])?;
+    sums.push_str(&format!("{digest}  last_indexed_height\n"));
+    digests.insert("last_indexed_height".to_string(), digest);
+    write("SHA256SUMS", &[sums.as_bytes()])?;
+    Ok(digests)
 }
 
 struct Opened {
