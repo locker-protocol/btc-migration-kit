@@ -254,11 +254,14 @@ function stepThree() {
           copy);
       }))));
   }
-  const foot = [h('button', { type: 'button', class: 'btn btn-ghost', onclick: restart }, icon('arrow-left', 16, true), t.restart)];
+  // Starting again is the step's main action, where Continue and Check stand in the steps before;
+  // the downloads, when there are any, stand before it as secondary buttons.
+  const foot = [];
   if (facts) {
     for (const u of urls.splice(0)) URL.revokeObjectURL(u);
     foot.push(h('span', { class: 'dl' }, download('download-facts', 'facts.json', facts, t.download_facts), ' ', download('download-report', 'report.json', report, t.download_report)));
   }
+  foot.push(h('button', { type: 'button', class: 'btn btn-primary', id: 'restart', onclick: restart }, icon('rotate-ccw', 17), t.restart));
   body.push(h('div', { class: 'foot' }, foot));
   return body;
 }

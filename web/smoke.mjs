@@ -166,6 +166,12 @@ const after = events.filter((e) => e.method === 'Network.requestWillBeSent').sli
 check('NEUTRE: the check on this computer sends no request', after.length === 0, after.map((e) => e.params.request.url).join(' '));
 await shoot('en-step3');
 await shoot('en-step3-phone', 390);
+await viewport(1280);
+// Starting again is the results' main button, and brings back an empty first step.
+const restartMain = await evaluate(`document.getElementById('restart')?.classList.contains('btn-primary') === true`);
+await click('#restart');
+const again = await waitFor(`document.querySelector('.field') !== null && document.querySelectorAll('#wizard-body .card').length === 0 && document.activeElement?.id === 'wizard-title'`);
+check('INVERSE: from the results, starting again is the main button and brings back an empty first step', restartMain && again, JSON.stringify([restartMain, again]));
 
 if (process.env.SMOKE_LIVE) {
   // Every public server the page offers, from this browser (its real CORS): the three example
