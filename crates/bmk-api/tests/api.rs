@@ -218,6 +218,8 @@ fn neutral_the_same_call_answers_the_same_and_a_server_without_log_writes_nothin
     let (policy, approvals) = custody(&c, &[11, 12]);
     let r = result(&s, "custody_check", json!({ "policy": policy, "approvals": approvals, "plan": c["plan"]["text"] }));
     assert_eq!(r["ok"], true);
+    let v = rpc(&s, "custody_export", json!({ "plan": c["plan"]["text"], "before": c["report"], "policy": policy }));
+    assert_eq!(v["error"]["code"], bmk_api::INVALID_PARAMS, "an export needs a server with a log");
     let files: Vec<String> = std::fs::read_dir(&d)
         .expect("dir")
         .filter_map(|e| e.ok())
@@ -297,6 +299,18 @@ fn inverse_with_a_log_the_gate_and_the_check_append_to_it_and_log_verify_reads_t
     assert_eq!(first["event"]["ok"], false);
     let v = result(&s, "log_verify", json!({ "policy": policy }));
     assert_eq!((v["ok"].clone(), v["entries"].clone()), (json!(true), json!(4)));
+    // The export of the batch (M4e), tied to the log's head, and logged.
+    let x = result(
+        &s,
+        "custody_export",
+        json!({ "plan": c["plan"]["text"], "before": c["report"], "after": c["after"]["report"], "policy": policy }),
+    );
+    let doc: Value = serde_json::from_str(x["json"].as_str().expect("json")).expect("JSON");
+    assert_eq!(doc["log"]["head"], v["head"]);
+    assert_eq!(doc["after_check"]["ok"], true);
+    assert_eq!(x["csv"].as_str().expect("csv").lines().count(), 5);
+    let v = result(&s, "log_verify", json!({ "policy": policy }));
+    assert_eq!(v["entries"], 5, "the export is logged");
 }
 
 #[cfg(unix)]

@@ -145,6 +145,8 @@ bmk psbt ... --policy policy.json --approvals approvals.jsonl --log audit.log
 bmk finalize ... --policy policy.json --approvals approvals.jsonl --log audit.log
 bmk-custody log-checkpoint --log audit.log --policy policy.json --secret-key-file approver.key
 bmk-custody log-verify --log audit.log --policy policy.json
+bmk-custody export --plan plan.json --before report.json --after report-after.json --policy policy.json \
+  --log audit.log --out-json export.json --out-csv export.csv
 ```
 
 * **The policy** (`custody-policy/1`, JSON; the study proposed TOML, but the kit already reads JSON
@@ -177,7 +179,14 @@ bmk-custody log-verify --log audit.log --policy policy.json
   policy and approvals as the command line does. Read-only unless the server is started with
   `--log`; it then appends the custodian's events, refusals included, to that log and to nothing
   else. It connects nowhere. Schema: `schema/bmk-api-1.json` (OpenRPC).
-* Not yet: the graphical interface (M4d), the exports for reporting (M4e).
+* **Exports for reporting** (M4e): one batch as JSON (`custody-export/1`) and CSV, each output moved
+  (its level before, its destination and, with the report after, where it arrived and with how many
+  confirmations) and each output kept with its reason, the totals per level before and after, the
+  check after the migration, the digests of the policy, the plan and the reports, and the head of
+  the audit log, which must verify; the JSON carries its own digest, every CSV row the plan's digest
+  and the log's head, and no CSV field can be read as a spreadsheet formula. The export is logged.
+  Through the API: `custody_export`.
+* Not yet: the graphical interface (M4d); the follow-up of a pilot custodian (P5).
 
 ## What it does not do
 

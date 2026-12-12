@@ -12,6 +12,8 @@
 //!   redoes the chain. The word is "alteration detectable", not "unalterable": whoever holds the
 //!   file can rewrite it whole, and only the checkpoints signed by others, or a head published
 //!   elsewhere, show it.
+//! * [`export`] (E4): one batch for reporting, as JSON and CSV, exposure before and after, tied to
+//!   the head of the log.
 //!
 //! The library performs no I/O. JSON rather than the TOML of the study: the kit already reads JSON
 //! with one parser, and a policy file is not worth a second one in a tool meant to be audited.
@@ -20,6 +22,7 @@
 
 pub mod approval;
 pub mod engine;
+pub mod export;
 pub mod log;
 pub mod policy;
 

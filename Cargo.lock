@@ -188,6 +188,7 @@ dependencies = [
  "bitcoin",
  "bmk-core",
  "bmk-plan",
+ "bmk-scan",
  "miniscript",
  "serde_json",
 ]

@@ -15,7 +15,8 @@ use bmk_ops::Failure;
 use serde_json::{json, Map, Value};
 
 /// The methods, as the schema lists them.
-pub const METHODS: [&str; 8] = ["getinfo", "scan", "plan", "psbt", "finalize", "after", "custody_check", "log_verify"];
+pub const METHODS: [&str; 9] =
+    ["getinfo", "scan", "plan", "psbt", "finalize", "after", "custody_check", "log_verify", "custody_export"];
 
 /// JSON-RPC error codes: the standard ones, and `-32000 - exit code` for a refusal of the kit
 /// (input refused -32003, facts refused -32004, a check before or after the broadcast -32007).
@@ -365,6 +366,38 @@ fn call_inner(method: &str, params: &Value, server: &Server) -> Result<Answer, R
                 "policies": r.policies.iter().map(|(s, d)| json!({ "from_entry": s, "digest": d })).collect::<Vec<_>>(),
                 "problems": r.problems,
             })))
+        }
+        "custody_export" => {
+            let p = Params::new(params, &["plan", "before", "after", "min_confirmations", "policy"])?;
+            let plan = json_param(p.text("plan")?, "plan", bmk_ops::EXIT_INPUT)?;
+            let before = json_param(p.text("before")?, "report before", bmk_ops::EXIT_INPUT)?;
+            let after = match p.opt_text("after")? {
+                Some(t) => Some(json_param(t, "report after", bmk_ops::EXIT_INPUT)?),
+                None => None,
+            };
+            let min = p.number("min_confirmations", Some(6))?;
+            let policy = bmk_custody::policy::parse(p.text("policy")?.as_bytes())
+                .map_err(|e| RpcError::from(bmk_ops::fail(bmk_ops::EXIT_INPUT, e)))?;
+            let text = server
+                .log_text
+                .as_deref()
+                .ok_or_else(|| invalid("an export is tied to the audit log: start the server with --log"))?;
+            let e = bmk_custody::export::export(&bmk_custody::export::ExportInput {
+                plan: &plan,
+                before: &before,
+                after: after.as_ref().map(|v| (v, min)),
+                policy: &policy,
+                log_text: text,
+                at: server.now,
+            })
+            .map_err(|e| RpcError::from(bmk_ops::fail(bmk_ops::EXIT_CHECKS, e)))?;
+            let mut json_text = serde_json::to_string_pretty(&e.json).expect("an export always serializes");
+            json_text.push('\n');
+            let event = json!({ "kind": "exported", "export": e.json["digest"], "plan": e.json["plan_digest"] });
+            Ok(Answer {
+                result: Ok(json!({ "json": json_text, "csv": e.csv, "digest": e.json["digest"] })),
+                log_event: Some((policy, vec![event])),
+            })
         }
         _ => Err(RpcError { code: METHOD_NOT_FOUND, message: format!("no method {method}") }),
     }

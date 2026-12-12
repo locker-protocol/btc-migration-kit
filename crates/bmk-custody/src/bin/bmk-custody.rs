@@ -5,6 +5,8 @@
 //!   bmk-custody check --policy FILE --approvals FILE --plan FILE [--at UNIX] [--log FILE]
 //!   bmk-custody log-checkpoint --log FILE --policy FILE --secret-key-file KEY
 //!   bmk-custody log-verify --log FILE --policy FILE
+//!   bmk-custody export --plan FILE --before FILE [--after FILE [--min-confirmations N]] --policy FILE
+//!                      --log FILE --out-json FILE --out-csv FILE
 //!
 //! The key it reads is an approver's (32 bytes of hex in a file only its owner can read), never a
 //! wallet's: approving a plan moves nothing, it lets `bmk psbt` and `bmk finalize` go on. Exit
@@ -20,7 +22,7 @@ use std::process::ExitCode;
 use bitcoin::hex::{DisplayHex, FromHex};
 use bitcoin::secp256k1::{Keypair, Secp256k1, SecretKey};
 use bmk_custody::approval::{parse_file, Approval, Subject};
-use bmk_custody::{engine, log, policy};
+use bmk_custody::{engine, export, log, policy};
 use serde_json::{json, Value};
 
 const USAGE: &str =
@@ -237,6 +239,51 @@ fn run(argv: &[String]) -> Result<(), Failure> {
             } else {
                 Err(Failure(7, "the log does not hold".to_string()))
             }
+        }
+        "export" => {
+            let p = load_policy(get(&a, "policy")?)?;
+            let log_path = get(&a, "log")?;
+            let plan = plan_value(get(&a, "plan")?)?;
+            let before: Value = serde_json::from_slice(&read(get(&a, "before")?, "report before")?)
+                .map_err(|_| input("the report before is not JSON"))?;
+            let after: Option<Value> = match a.get("after") {
+                Some(path) => Some(
+                    serde_json::from_slice(&read(path, "report after")?)
+                        .map_err(|_| input("the report after is not JSON"))?,
+                ),
+                None => None,
+            };
+            let min = match a.get("min-confirmations") {
+                Some(n) => n.parse::<u64>().map_err(|_| usage("--min-confirmations must be a number"))?,
+                None => 6,
+            };
+            let (out_json, out_csv) = (get(&a, "out-json")?, get(&a, "out-csv")?);
+            let current = log_text(log_path)?;
+            let e = export::export(&export::ExportInput {
+                plan: &plan,
+                before: &before,
+                after: after.as_ref().map(|v| (v, min)),
+                policy: &p,
+                log_text: &current,
+                at: now(),
+            })
+            .map_err(|e| Failure(7, e))?;
+            let mut text = serde_json::to_string_pretty(&e.json).expect("an export always serializes");
+            text.push('\n');
+            std::fs::write(out_json, text).map_err(|e| Failure(5, format!("cannot write the JSON export: {e}")))?;
+            std::fs::write(out_csv, &e.csv).map_err(|e| Failure(5, format!("cannot write the CSV export: {e}")))?;
+            let digest = e.json["digest"].as_str().unwrap_or_default().to_string();
+            let event = json!({ "kind": "exported", "export": digest, "plan": e.json["plan_digest"] });
+            let line = log::next_line(&current, now(), &p.digest, &event).map_err(input)?;
+            append(log_path, &line)?;
+            let _ = writeln!(
+                err,
+                "export {digest}: {} transaction(s), {} kept, tied to the log's head {}",
+                e.json["transactions"].as_array().map_or(0, Vec::len),
+                e.json["kept"].as_array().map_or(0, Vec::len),
+                e.json["log"]["head"].as_str().unwrap_or_default()
+            );
+            Ok(())
         }
         _ => Err(usage(USAGE)),
     }

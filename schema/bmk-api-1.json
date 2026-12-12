@@ -578,6 +578,70 @@
         }
       },
       "paramStructure": "by-name"
+    },
+    {
+      "name": "custody_export",
+      "summary": "bmk-custody export: one batch for reporting, as JSON (custody-export/1) and CSV, tied to the head of the server's audit log, which must verify; the export is logged.",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "before",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The report the plan was made from."
+        },
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The report after the migration."
+        },
+        {
+          "name": "min_confirmations",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Default 6."
+        },
+        {
+          "name": "policy",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The policy whose approvers sign the log's checkpoints."
+        }
+      ],
+      "result": {
+        "name": "export",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "json": {
+              "type": "string"
+            },
+            "csv": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
     }
   ]
 }
