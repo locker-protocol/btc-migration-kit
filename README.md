@@ -132,10 +132,48 @@ bmk after --plan plan.json --before report.json --after report-after.json
   and against Bitcoin Core in the regtest bench (its own finalizer, and as a software signer).
 * Not yet: the signer bench on real devices (Coldcard, Keystone, Passport, Jade, SeedSigner, Krux).
 
+## Custodian mode (milestone 4, in progress)
+
+For a custodian, the migration runs under a policy and leaves a trail (crate `bmk-custody`, lots
+M4a and M4b; study of 2026-12-08, section 4.7).
+
+```
+bmk-custody pubkey --secret-key-file approver.key           # an approver's x-only key, for the policy
+bmk-custody approve --policy policy.json --secret-key-file approver.key --approvals approvals.jsonl
+bmk-custody approve --plan plan.json --secret-key-file approver.key --approvals approvals.jsonl
+bmk psbt ... --policy policy.json --approvals approvals.jsonl --log audit.log
+bmk finalize ... --policy policy.json --approvals approvals.jsonl --log audit.log
+bmk-custody log-checkpoint --log audit.log --policy policy.json --secret-key-file approver.key
+bmk-custody log-verify --log audit.log --policy policy.json
+```
+
+* **The policy** (`custody-policy/1`, JSON; the study proposed TOML, but the kit already reads JSON
+  and a policy is not worth a second parser in a tool meant to be audited): the network, the most
+  one transaction and one batch may move, the highest fee rate and fee, the hours a plan may run
+  (`Mon-Fri 08:00-18:00`, UTC), the destination descriptors allowed, and the approvers (a name and an
+  x-only key each) with two quorums: one for the policy itself, one for each plan. Every member is
+  required and no other is read. The policy counts only once a quorum of its own approvers has signed
+  the SHA-256 of its file; who those approvers are must be known out of band, since a policy cannot
+  vouch for itself: the log records the digest of the policy in force at each entry, so a change of
+  policy shows.
+* **Approvals**: BIP 340 signatures over a tagged hash of the policy's or the plan's digest, the
+  kind signed too, so an approval of one never counts for the other. `bmk-custody approve` signs
+  with an approver's key (32 bytes of hex in a file only its owner can read); never a wallet key.
+* **The gate**: with `--policy`, `bmk psbt` writes no PSBT and `bmk finalize` no transaction unless
+  the plan holds to every limit, at the time of the run, and both quorums are met; every check is
+  printed, and a refusal is logged. `bmk` itself still holds no key: it only verifies signatures.
+* **The log** (E2): JSON lines appended only, each with the SHA-256 of the line before it and the
+  policy's digest; checkpoints signed by an approver vouch for everything before them;
+  `bmk-custody log-verify` redoes the chain and names the first line that breaks it. The word is
+  "alteration detectable", not "unalterable": whoever holds the file can rewrite it whole from some
+  line on; a checkpoint signed by someone else, or a head published elsewhere, is what shows it.
+* Not yet: the local API (M4c), the graphical interface (M4d), the exports for reporting (M4e).
+
 ## What it does not do
 
-* **No keys.** It never receives, derives or prints a private key, an extended private key or a
-  recovery phrase. Input that carries private key material (an extended private key or a WIF key)
+* **No keys.** It never receives, derives or prints a private key of a wallet, an extended private
+  key or a recovery phrase. The one key any of its commands reads is a custodian approver's, by
+  `bmk-custody`, to sign approvals and log checkpoints: it moves no coin. Input that carries private key material (an extended private key or a WIF key)
   is refused before parsing, and so is what looks like a recovery phrase (12 or more words of 3 to 8
   letters in a row) where a descriptor, an extended key, an address or a signature is expected.
   Error messages are fixed texts: they name the input and at most a position in it, never repeat
@@ -143,8 +181,9 @@ bmk after --plan plan.json --before report.json --after report-after.json
   is shown back only when no argument looks like a secret, and a file path that does is not shown.
   Comment lines and the text of a signed message are prose: they are not checked for a phrase, and
   are never repeated either.
-* **No signing.** Nothing is signed: `bmk psbt` writes unsigned PSBTs for the person's own
-  signers, and `bmk finalize` only verifies the signatures they return.
+* **No signing of a transaction.** `bmk psbt` writes unsigned PSBTs for the person's own signers,
+  and `bmk finalize` only verifies the signatures they return. (`bmk-custody` signs a custodian's
+  approvals and log checkpoints, never a transaction.)
 * **No network in the scanner.** `bmk scan` opens no connection: no node, no server, no telemetry.
   Tests prove it: no networking crate in `Cargo.lock`; no socket API and no way to run another
   program (`std::process` beyond the exit code) in its sources; no I/O at all in the three library
@@ -423,6 +462,8 @@ workspace.
 * `crates/bmk-plan`, `crates/bmk-psbt`, `crates/bmk-transport`, `crates/bmk-finalize`: the
   migration of milestone 2 (the plan and the check after it, PSBT versions, files and QR codes,
   signatures and the checks before broadcast). No I/O.
+* `crates/bmk-custody`: the custodian mode (policy, approvals, the gate's engine, the audit log),
+  its library without I/O, and the `bmk-custody` command, which signs with an approver's key.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Esplora, Bitcoin Core
   REST, RPC and watch-only wallet, index tables); the only crate with sockets, and the only one that runs `curl` (for
   an `https://` Esplora).

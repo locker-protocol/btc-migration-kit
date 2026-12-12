@@ -1,0 +1,25 @@
+[package]
+name = "bmk-custody"
+description = "Custodian mode of the migration kit (lot M4): a policy signed by its approvers and evaluated against each plan before its PSBTs and before broadcast, BIP 340 approvals, and an append-only audit log whose alteration is detectable. The library performs no I/O; the bmk-custody command signs with an approver's key, never a wallet's."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bmk-custody"
+path = "src/bin/bmk-custody.rs"
+
+[dependencies]
+bitcoin = { workspace = true }
+miniscript = { workspace = true }
+serde_json = { workspace = true }
+bmk-plan = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bmk-core = { workspace = true }

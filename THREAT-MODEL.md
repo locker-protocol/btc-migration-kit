@@ -109,6 +109,23 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
   script with more than 100,000 transactions in its history fails an Esplora reading (full mode
   reads it).
 
+## Custodian mode (`bmk-custody`)
+
+* **Approver keys.** `bmk-custody` reads an approver's secret key from a file only its owner can
+  read (refused otherwise), to sign an approval or a log checkpoint; the key is never printed and
+  moves no coin. `bmk` verifies approvals with public keys only.
+* **The policy's trust anchor.** A policy lists its own approvers, so a quorum of its approvers'
+  signatures proves only that whoever wrote it agreed. The set of approvers, or the policy's digest,
+  must be known out of band; the log records the digest in force at each entry, and
+  `bmk-custody log-verify` lists every change.
+* **The gate.** With `--policy`, `bmk psbt` and `bmk finalize` refuse unless every limit holds at
+  the time of the run and both quorums are met; without `--policy`, nothing of the custodian mode
+  runs. The time is the machine's clock: whoever controls the clock controls the hours check.
+* **The log.** Alteration detectable, not unalterable: a line changed, removed, inserted or
+  reordered breaks the chain at that place, but whoever holds the file can rewrite it whole from
+  some line on. Checkpoints signed by other approvers, and heads published elsewhere (an external
+  anchoring is a later lot), are what show such a rewrite.
+
 ## Open items
 
 * Continuous fuzzing (bounded runs only so far: 20 minutes per target, `fuzz/`); reproducible, signed builds (POC-K4; lot M1d).

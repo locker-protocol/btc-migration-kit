@@ -109,8 +109,8 @@ const IO_APIS: &[&str] = &["std::fs", "std::io", "std::env", "std::process", "st
 
 const LIBRARIES: [&str; 8] =
     ["bmk-core", "bmk-inputs", "bmk-scan", "bmk-plan", "bmk-psbt", "bmk-transport", "bmk-finalize", "bmk-wasm"];
-/// Every crate of the workspace but `bmk-sources`: the libraries and the command line.
-const NO_NETWORK: [&str; 9] = [
+/// Every crate of the workspace but `bmk-sources`: the libraries and the command lines.
+const NO_NETWORK: [&str; 10] = [
     "bmk-core",
     "bmk-inputs",
     "bmk-scan",
@@ -120,7 +120,10 @@ const NO_NETWORK: [&str; 9] = [
     "bmk-finalize",
     "bmk-wasm",
     "bmk-cli",
+    "bmk-custody",
 ];
+/// Crates whose library performs no I/O, with a command in `src/bin/` that does.
+const LIBRARY_WITH_COMMAND: [&str; 1] = ["bmk-custody"];
 /// The one file of `bmk-sources` allowed to run a program, and the one program it runs.
 const CURL_FILE: &str = "esplora.rs";
 
@@ -316,7 +319,8 @@ fn derived_package_count_agrees_and_sources_use_no_banned_api() {
             count += 1;
             let found = banned_uses(&text);
             assert!(found.is_empty(), "{} uses {found:?}", file.display());
-            if LIBRARIES.contains(&krate) {
+            let in_command = file.components().any(|c| c.as_os_str() == "bin");
+            if LIBRARIES.contains(&krate) || (LIBRARY_WITH_COMMAND.contains(&krate) && !in_command) {
                 let found = library_io_uses(&text);
                 assert!(found.is_empty(), "{} uses {found:?}", file.display());
             }

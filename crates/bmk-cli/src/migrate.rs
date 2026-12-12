@@ -376,6 +376,93 @@ fn read_plan(path: &std::path::Path) -> Result<PlanFile, Failure> {
     Ok(PlanFile { value, txs, destination, max_fee })
 }
 
+/// The custodian mode (lot M4): a policy the plan must hold to, approved by its quorum, before
+/// anything is written; and the audit log the steps are appended to.
+#[derive(Args)]
+pub(crate) struct CustodyArgs {
+    /// A custodian's policy (custody-policy/1): the plan must hold to it, the policy and the plan
+    /// each approved by their quorum, before anything is written.
+    #[arg(long, value_name = "PATH")]
+    policy: Option<PathBuf>,
+    /// The approvals of the policy and of the plan (lines written by bmk-custody approve).
+    #[arg(long, value_name = "PATH")]
+    approvals: Option<PathBuf>,
+    /// The custodian's audit log: each check and each step is appended to it.
+    #[arg(long, value_name = "PATH")]
+    log: Option<PathBuf>,
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Appends an event to the custodian's log, if one was given.
+fn custody_log(c: &CustodyArgs, policy: &bmk_custody::policy::Policy, event: Value) -> Result<(), Failure> {
+    let Some(path) = &c.log else { return Ok(()) };
+    let current = match std::fs::metadata(path) {
+        Ok(_) => read_text(path, MAX_FACTS_BYTES, "log", EXIT_INPUT)?.0,
+        Err(_) => String::new(),
+    };
+    let line = bmk_custody::log::next_line(&current, now(), &policy.digest, &event).map_err(|e| fail(EXIT_INPUT, e))?;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| fail(EXIT_OUTPUT, format!("cannot open the log {}: {e}", shown(path))))?;
+    writeln!(f, "{line}").map_err(|e| fail(EXIT_OUTPUT, format!("cannot write the log {}: {e}", shown(path))))
+}
+
+/// Holds the plan to the custodian's policy, when one is given: every check, the policy's quorum
+/// and the plan's. Refused, nothing is written (the refusal is logged).
+fn custody_gate(c: &CustodyArgs, plan: &Value, step: &str) -> Result<Option<bmk_custody::policy::Policy>, Failure> {
+    let Some(policy_path) = &c.policy else {
+        if c.approvals.is_some() || c.log.is_some() {
+            return Err(fail(EXIT_USAGE, "--approvals and --log go with --policy"));
+        }
+        return Ok(None);
+    };
+    let approvals_path = c.approvals.as_ref().ok_or_else(|| fail(EXIT_USAGE, "--policy needs --approvals"))?;
+    let bytes = crate::read_limited(policy_path, MAX_LIST_BYTES, "policy", EXIT_INPUT)?;
+    let policy = bmk_custody::policy::parse(&bytes).map_err(|e| fail(EXIT_INPUT, e))?;
+    let approvals =
+        bmk_custody::approval::parse_file(&read_text(approvals_path, MAX_LIST_BYTES, "approvals file", EXIT_INPUT)?.0)
+            .map_err(|e| fail(EXIT_INPUT, e))?;
+    let e = bmk_custody::engine::evaluate(&policy, &approvals, plan, now()).map_err(|e| fail(EXIT_INPUT, e))?;
+    let mut err = std::io::stderr();
+    for k in e.checks.iter().filter(|k| !k.ok) {
+        let _ = writeln!(err, "FAIL {}: {}", k.name, k.detail);
+    }
+    for (what, q) in [("policy", &e.policy_quorum), ("plan", &e.plan_quorum)] {
+        let _ = writeln!(
+            err,
+            "{} {what} approved by {} of {} needed: {}",
+            if q.met() { "ok  " } else { "FAIL" },
+            q.approved_by.len(),
+            q.needed,
+            q.approved_by.join(", ")
+        );
+    }
+    custody_log(
+        c,
+        &policy,
+        json!({
+            "kind": "plan-checked",
+            "step": step,
+            "plan": e.plan_digest,
+            "ok": e.ok(),
+            "approved_by": e.plan_quorum.approved_by,
+            "failed": e.checks.iter().filter(|k| !k.ok).map(|k| k.name).collect::<Vec<_>>(),
+        }),
+    )?;
+    if !e.ok() {
+        return Err(fail(
+            EXIT_CHECKS,
+            format!("the plan is not allowed by the custodian's policy: nothing written ({step})"),
+        ));
+    }
+    Ok(Some(policy))
+}
+
 #[derive(Args)]
 pub(crate) struct PsbtArgs {
     /// The plan written by `bmk plan`.
@@ -393,11 +480,14 @@ pub(crate) struct PsbtArgs {
     /// The directory to write tx-N.psbt (binary), tx-N.psbt.txt (base64) and the QR parts in.
     #[arg(long = "out-dir", value_name = "PATH")]
     out_dir: PathBuf,
+    #[command(flatten)]
+    custody: CustodyArgs,
 }
 
 pub(crate) fn run_psbt(args: PsbtArgs) -> Result<(), Failure> {
     use miniscript::psbt::{PsbtInputExt as _, PsbtOutputExt as _};
     let plan = read_plan(&args.plan)?;
+    let custody = custody_gate(&args.custody, &plan.value, "psbt")?;
     let signer = bmk_psbt::Signer::from_name(&args.signer).ok_or_else(|| {
         let names: Vec<&str> = bmk_psbt::Signer::ALL.iter().map(|s| s.name()).collect();
         fail(EXIT_USAGE, format!("--signer must be one of: {}", names.join(", ")))
@@ -478,6 +568,13 @@ pub(crate) fn run_psbt(args: PsbtArgs) -> Result<(), Failure> {
             written.bytes.len()
         );
     }
+    if let Some(policy) = &custody {
+        custody_log(
+            &args.custody,
+            policy,
+            json!({ "kind": "psbts-written", "plan": plan.value["digest"], "signer": signer.name(), "transactions": plan.txs.len() }),
+        )?;
+    }
     Ok(())
 }
 
@@ -525,6 +622,8 @@ pub(crate) struct FinalizeArgs {
     /// Where to write the finalized transaction (hex), for `testmempoolaccept` then broadcast.
     #[arg(long, value_name = "PATH")]
     out: PathBuf,
+    #[command(flatten)]
+    custody: CustodyArgs,
 }
 
 pub(crate) fn run_finalize(args: FinalizeArgs) -> Result<(), Failure> {
@@ -536,6 +635,7 @@ pub(crate) fn run_finalize(args: FinalizeArgs) -> Result<(), Failure> {
     if args.answers.is_empty() {
         return Err(fail(EXIT_USAGE, "give at least one --answer"));
     }
+    let custody = custody_gate(&args.custody, &plan.value, "finalize")?;
     let ours = read_answer(&args.psbt)?;
     let answers = args.answers.iter().map(|a| read_answer(a)).collect::<Result<Vec<_>, _>>()?;
     let expected = bmk_finalize::Expected {
@@ -564,6 +664,18 @@ pub(crate) fn run_finalize(args: FinalizeArgs) -> Result<(), Failure> {
                 done.checks.len(),
                 done.signed.len()
             );
+            if let Some(policy) = &custody {
+                custody_log(
+                    &args.custody,
+                    policy,
+                    json!({
+                        "kind": "finalized",
+                        "plan": plan.value["digest"],
+                        "transaction": args.transaction,
+                        "txid": done.tx.compute_txid().to_string(),
+                    }),
+                )?;
+            }
             for note in &done.ignored {
                 let _ = writeln!(err, "ignored: {note}");
             }

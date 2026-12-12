@@ -503,6 +503,138 @@ mod flow {
         assert!(std::fs::read_to_string(coldcard.join("tx-0.bbqr.txt")).unwrap().starts_with("B$ZP"));
     }
 
+    /// A custodian's policy for the plan of `planned`: regtest, any hour, the destination of the
+    /// tests, two approvers (keys 11 and 12), both needed for the policy and for a plan.
+    fn custody_files(d: &std::path::Path, plan: &str, plan_approvers: &[u8]) -> (String, String, String) {
+        use bmk_custody::approval::{Approval, Subject};
+        let key = |i: u8| {
+            bitcoin::secp256k1::Keypair::from_secret_key(
+                &Secp256k1::new(),
+                &bitcoin::secp256k1::SecretKey::from_slice(&[i; 32]).unwrap(),
+            )
+            .x_only_public_key()
+            .0
+            .serialize()
+            .to_lower_hex_string()
+        };
+        let policy = json!({
+            "format": "custody-policy/1",
+            "network": "regtest",
+            "limits": { "max_sats_per_tx": 1_000_000, "max_sats_per_batch": 1_000_000, "max_feerate_sat_vb": 10,
+                        "max_fee_sats_per_tx": 10_000, "windows_utc": [] },
+            "destinations": { "allowed_descriptors": [wpkh(DEST)] },
+            "approvals": { "policy_quorum": 2, "plan_quorum": 2,
+                           "approvers": [{ "name": "A", "key": key(11) }, { "name": "B", "key": key(12) }] },
+        });
+        let policy_bytes = serde_json::to_vec_pretty(&policy).unwrap();
+        let policy_path = d.join("policy.json");
+        std::fs::write(&policy_path, &policy_bytes).unwrap();
+        let plan_digest = bmk_custody::engine::plan_digest(&read(plan)).unwrap();
+        let sk = |i: u8| bitcoin::secp256k1::SecretKey::from_slice(&[i; 32]).unwrap();
+        let mut lines = vec![
+            Approval::sign(Subject::Policy(bmk_custody::sha256(&policy_bytes)), &sk(11)).to_line(),
+            Approval::sign(Subject::Policy(bmk_custody::sha256(&policy_bytes)), &sk(12)).to_line(),
+        ];
+        lines.extend(plan_approvers.iter().map(|i| Approval::sign(Subject::Plan(plan_digest), &sk(*i)).to_line()));
+        let approvals = d.join("approvals.jsonl");
+        std::fs::write(&approvals, lines.join("\n") + "\n").unwrap();
+        (s(&policy_path), s(&approvals), s(&d.join("audit.log")))
+    }
+
+    #[test]
+    fn breaking_a_custodian_s_policy_stops_psbt_and_finalize_until_its_quorum_approves_and_logs_each_step() {
+        let (d, _, _, p, _) = planned("flow-custody", "bitcoin-core");
+        let prev = s(&d.join("prev.txt"));
+        let (policy, approvals, log) = custody_files(&d, &p, &[11]);
+        let gated = s(&d.join("gated"));
+        let o = bmk(&[
+            "psbt",
+            "--plan",
+            &p,
+            "--prev-txs",
+            &prev,
+            "--signer",
+            "bitcoin-core",
+            "--out-dir",
+            &gated,
+            "--policy",
+            &policy,
+            "--approvals",
+            &approvals,
+            "--log",
+            &log,
+        ]);
+        assert_eq!(code(&o), 7, "one plan approval of two: {}", stderr(&o));
+        assert!(!d.join("gated").join("tx-0.psbt").exists(), "nothing written when refused");
+        let o = bmk(&[
+            "psbt",
+            "--plan",
+            &p,
+            "--prev-txs",
+            &prev,
+            "--signer",
+            "bitcoin-core",
+            "--out-dir",
+            &gated,
+            "--approvals",
+            &approvals,
+        ]);
+        assert_eq!(code(&o), 2, "--approvals goes with --policy: {}", stderr(&o));
+        let (policy, approvals, log) = custody_files(&d, &p, &[11, 12]);
+        let o = bmk(&[
+            "psbt",
+            "--plan",
+            &p,
+            "--prev-txs",
+            &prev,
+            "--signer",
+            "bitcoin-core",
+            "--out-dir",
+            &gated,
+            "--policy",
+            &policy,
+            "--approvals",
+            &approvals,
+            "--log",
+            &log,
+        ]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        let answer = d.join("answer.psbt");
+        std::fs::write(&answer, signed(&d.join("gated").join("tx-0.psbt"), WALLET).serialize()).unwrap();
+        let o = bmk(&[
+            "finalize",
+            "--plan",
+            &p,
+            "--psbt",
+            &s(&d.join("gated").join("tx-0.psbt")),
+            "--answer",
+            &s(&answer),
+            "--out",
+            &s(&d.join("tx.hex")),
+            "--policy",
+            &policy,
+            "--approvals",
+            &approvals,
+            "--log",
+            &log,
+        ]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        let text = std::fs::read_to_string(&log).unwrap();
+        let kinds: Vec<String> = text
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap()["event"]["kind"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(kinds, ["plan-checked", "plan-checked", "psbts-written", "plan-checked", "finalized"]);
+        let policy_parsed = bmk_custody::policy::parse(&std::fs::read(&policy).unwrap()).unwrap();
+        let report = bmk_custody::log::verify(&text, &policy_parsed.approvers);
+        assert!(report.ok(), "{:?}", report.problems);
+        // Without --policy, nothing of the custodian mode runs: the same PSBT as before.
+        assert_eq!(
+            std::fs::read(d.join("gated").join("tx-0.psbt")).unwrap(),
+            std::fs::read(d.join("psbt").join("tx-0.psbt")).unwrap()
+        );
+    }
+
     #[test]
     fn derived_the_psbt_proves_each_amount_and_carries_the_derivations() {
         let (_, _, _, _, out) = planned("flow-derived", "bitcoin-core");

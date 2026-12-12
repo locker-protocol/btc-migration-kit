@@ -13,6 +13,7 @@ members = [
     "crates/bmk-psbt",
     "crates/bmk-plan",
     "crates/bmk-finalize",
+    "crates/bmk-custody",
 ]
 
 [workspace.package]
@@ -41,6 +42,7 @@ bmk-transport = { path = "crates/bmk-transport", version = "0.1.0-dev" }
 bmk-psbt = { path = "crates/bmk-psbt", version = "0.1.0-dev" }
 bmk-plan = { path = "crates/bmk-plan", version = "0.1.0-dev" }
 bmk-finalize = { path = "crates/bmk-finalize", version = "0.1.0-dev" }
+bmk-custody = { path = "crates/bmk-custody", version = "0.1.0-dev" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

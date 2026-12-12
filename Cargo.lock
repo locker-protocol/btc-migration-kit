@@ -145,6 +145,7 @@ version = "0.1.0-dev"
 dependencies = [
  "bitcoin",
  "bmk-core",
+ "bmk-custody",
  "bmk-finalize",
  "bmk-inputs",
  "bmk-plan",
@@ -165,6 +166,17 @@ dependencies = [
  "num-traits",
  "proptest",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bmk-custody"
+version = "0.1.0-dev"
+dependencies = [
+ "bitcoin",
+ "bmk-core",
+ "bmk-plan",
+ "miniscript",
  "serde_json",
 ]
 
