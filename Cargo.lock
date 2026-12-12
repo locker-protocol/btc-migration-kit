@@ -140,6 +140,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "bmk-api"
+version = "0.1.0-dev"
+dependencies = [
+ "bitcoin",
+ "bmk-core",
+ "bmk-custody",
+ "bmk-ops",
+ "serde_json",
+]
+
+[[package]]
 name = "bmk-cli"
 version = "0.1.0-dev"
 dependencies = [
@@ -148,6 +159,7 @@ dependencies = [
  "bmk-custody",
  "bmk-finalize",
  "bmk-inputs",
+ "bmk-ops",
  "bmk-plan",
  "bmk-psbt",
  "bmk-scan",
@@ -196,6 +208,23 @@ dependencies = [
  "bmk-core",
  "miniscript",
  "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "bmk-ops"
+version = "0.1.0-dev"
+dependencies = [
+ "bitcoin",
+ "bmk-core",
+ "bmk-custody",
+ "bmk-finalize",
+ "bmk-inputs",
+ "bmk-plan",
+ "bmk-psbt",
+ "bmk-scan",
+ "bmk-transport",
+ "miniscript",
  "serde_json",
 ]
 

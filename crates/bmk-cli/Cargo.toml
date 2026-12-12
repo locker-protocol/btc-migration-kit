@@ -21,6 +21,7 @@ bmk-psbt = { workspace = true }
 bmk-transport = { workspace = true }
 bmk-finalize = { workspace = true }
 bmk-custody = { workspace = true }
+bmk-ops = { workspace = true }
 miniscript = { workspace = true }
 bitcoin = { workspace = true }
 serde_json = { workspace = true }

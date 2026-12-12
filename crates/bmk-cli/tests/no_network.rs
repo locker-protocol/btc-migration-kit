@@ -2,7 +2,8 @@
 //! in `Cargo.lock`; and in the sources, no socket API and no way to run another program (such as
 //! `curl` or `bitcoin-cli`) in any crate but `bmk-sources`, and no I/O at all in the library crates.
 //! `bmk-sources` opens sockets with the standard library, and runs one program, `curl`, from one
-//! file, for an `https://` Esplora: the kit holds no TLS code.
+//! file, for an `https://` Esplora: the kit holds no TLS code. `bmk-api` listens on this machine in
+//! its server only.
 
 use std::path::{Path, PathBuf};
 
@@ -107,10 +108,19 @@ const ALLOWED: &[&str] = &["std::process::ExitCode"];
 /// Banned in the library crates, which perform no I/O.
 const IO_APIS: &[&str] = &["std::fs", "std::io", "std::env", "std::process", "std::net", "File::"];
 
-const LIBRARIES: [&str; 8] =
-    ["bmk-core", "bmk-inputs", "bmk-scan", "bmk-plan", "bmk-psbt", "bmk-transport", "bmk-finalize", "bmk-wasm"];
+const LIBRARIES: [&str; 9] = [
+    "bmk-core",
+    "bmk-inputs",
+    "bmk-scan",
+    "bmk-plan",
+    "bmk-psbt",
+    "bmk-transport",
+    "bmk-finalize",
+    "bmk-wasm",
+    "bmk-ops",
+];
 /// Every crate of the workspace but `bmk-sources`: the libraries and the command lines.
-const NO_NETWORK: [&str; 10] = [
+const NO_NETWORK: [&str; 11] = [
     "bmk-core",
     "bmk-inputs",
     "bmk-scan",
@@ -121,6 +131,7 @@ const NO_NETWORK: [&str; 10] = [
     "bmk-wasm",
     "bmk-cli",
     "bmk-custody",
+    "bmk-ops",
 ];
 /// Crates whose library performs no I/O, with a command in `src/bin/` that does.
 const LIBRARY_WITH_COMMAND: [&str; 1] = ["bmk-custody"];
@@ -335,8 +346,29 @@ fn derived_package_count_agrees_and_sources_use_no_banned_api() {
     crates.sort();
     let mut known: Vec<String> = NO_NETWORK.iter().map(|s| s.to_string()).collect();
     known.push("bmk-sources".to_string());
+    known.push("bmk-api".to_string());
     known.sort();
     assert_eq!(crates, known, "a crate is missing from this test");
+}
+
+#[test]
+fn derived_the_api_crate_listens_in_its_server_only_never_connects_and_its_library_does_no_io() {
+    // bmk-api (M4c) serves the local API: its server (src/bin) listens on a loopback address or a
+    // Unix socket; it connects nowhere and runs no program, and its library performs no I/O.
+    let mut server_listens = false;
+    for (file, text) in sources_of("bmk-api") {
+        let in_server = file.components().any(|c| c.as_os_str() == "bin");
+        if in_server {
+            server_listens |= text.contains("TcpListener::bind") && text.contains("UnixListener::bind");
+            for banned in ["connect(", "ToSocketAddrs", "UdpSocket", "Command::new", "process::Command"] {
+                assert!(!text.contains(banned), "{} uses {banned}", file.display());
+            }
+        } else {
+            assert!(banned_uses(&text).is_empty(), "{} uses {:?}", file.display(), banned_uses(&text));
+            assert!(library_io_uses(&text).is_empty(), "{} uses {:?}", file.display(), library_io_uses(&text));
+        }
+    }
+    assert!(server_listens, "the server was expected to listen on TCP and on a Unix socket");
 }
 
 #[test]

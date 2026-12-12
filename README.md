@@ -167,7 +167,17 @@ bmk-custody log-verify --log audit.log --policy policy.json
   `bmk-custody log-verify` redoes the chain and names the first line that breaks it. The word is
   "alteration detectable", not "unalterable": whoever holds the file can rewrite it whole from some
   line on; a checkpoint signed by someone else, or a head published elsewhere, is what shows it.
-* Not yet: the local API (M4c), the graphical interface (M4d), the exports for reporting (M4e).
+* **The local API** (M4c, `bmk-api`): JSON-RPC 2.0 over HTTP on a loopback address
+  (`--listen 127.0.0.1:PORT`) or a Unix socket (`--socket PATH`), with HTTP basic authentication by
+  a cookie the server writes at each start (`__cookie__:<64 hex>`, readable by its owner only), as
+  Bitcoin Core does. Its methods are the command line's (`scan`, `plan`, `psbt`, `finalize`,
+  `after`, `custody_check`, `log_verify`, and `getinfo`), on the texts the command line would read
+  from its files, through the same code (crate `bmk-ops`): the whole migration of the M2g vectors
+  through the API gives their outputs byte for byte. `psbt` and `finalize` take the custodian's
+  policy and approvals as the command line does. Read-only unless the server is started with
+  `--log`; it then appends the custodian's events, refusals included, to that log and to nothing
+  else. It connects nowhere. Schema: `schema/bmk-api-1.json` (OpenRPC).
+* Not yet: the graphical interface (M4d), the exports for reporting (M4e).
 
 ## What it does not do
 
@@ -462,6 +472,10 @@ workspace.
 * `crates/bmk-plan`, `crates/bmk-psbt`, `crates/bmk-transport`, `crates/bmk-finalize`: the
   migration of milestone 2 (the plan and the check after it, PSBT versions, files and QR codes,
   signatures and the checks before broadcast). No I/O.
+* `crates/bmk-ops`: the operations of the command line on values in memory (scan, plan, PSBTs,
+  finalization, the check after, the custodian's check), shared by `bmk` and the local API. No I/O.
+* `crates/bmk-api`: the local API's methods (no I/O) and its server, `bmk-api`, which listens on
+  this machine only.
 * `crates/bmk-custody`: the custodian mode (policy, approvals, the gate's engine, the audit log),
   its library without I/O, and the `bmk-custody` command, which signs with an approver's key.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Esplora, Bitcoin Core

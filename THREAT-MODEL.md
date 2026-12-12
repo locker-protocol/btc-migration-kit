@@ -126,6 +126,22 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
   some line on. Checkpoints signed by other approvers, and heads published elsewhere (an external
   anchoring is a later lot), are what show such a rewrite.
 
+## The local API (`bmk-api`)
+
+* **Reach.** It listens on a loopback address (any other is refused at start) or on a Unix socket
+  readable by its owner only, and drops a connection from any other address. It connects nowhere
+  and runs no program (a test checks its sources).
+* **Authentication.** HTTP basic authentication by a cookie of 32 random bytes written at each start
+  into a file only its owner can read, as Bitcoin Core does: any process of the same user can read
+  it, and so call the API; another user cannot. Without `/dev/urandom` the cookie file must be made
+  by the user.
+* **What a call can do.** Compute and return, as the command line does on the same texts. It never
+  holds a key and never broadcasts. The one state it changes is the custodian's audit log, and only
+  when started with `--log`.
+* **Bounds.** One request per connection, headers of 16 KiB and bodies of 300 MiB at most, a read
+  timeout of 60 seconds; requests are served one at a time, so a slow or large call delays the next
+  (a local denial of service by a process of the same user, which could stop the server anyway).
+
 ## Open items
 
 * Continuous fuzzing (bounded runs only so far: 20 minutes per target, `fuzz/`); reproducible, signed builds (POC-K4; lot M1d).

@@ -1,0 +1,583 @@
+{
+  "openrpc": "1.2.6",
+  "info": {
+    "title": "btc-migration-kit local API",
+    "version": "1",
+    "description": "JSON-RPC 2.0 over HTTP/1.1 POST to / on a loopback address or a Unix socket (bmk-api), with HTTP basic authentication by the cookie file the server writes (__cookie__:<64 hex>). The methods are the command line's, on the texts it would read from its files. A refusal of the kit has the code -32000 minus bmk's exit code (input refused -32003, facts refused -32004, a check before or after the broadcast -32007); the standard codes otherwise (-32700, -32600, -32601, -32602). Read-only unless the server was started with --log."
+  },
+  "methods": [
+    {
+      "name": "getinfo",
+      "summary": "The kit's name, version, the BIP 362 and BIP 360 versions it implements, its methods, and whether this server appends to an audit log.",
+      "params": [],
+      "result": {
+        "name": "info",
+        "schema": {
+          "type": "object"
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "scan",
+      "summary": "bmk scan: the report of the outputs of descriptors, extended public keys or address lists under BIP 362, from a facts document.",
+      "params": [
+        {
+          "name": "network",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "bitcoin, testnet, testnet4, signet or regtest."
+        },
+        {
+          "name": "descriptors",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "descriptor_files",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Texts of descriptor files."
+        },
+        {
+          "name": "xpubs",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "address_lists",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Texts of address lists."
+        },
+        {
+          "name": "gap_limit",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Default 20."
+        },
+        {
+          "name": "disclosed_xpubs",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "signed_messages",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Armored BIP 137 messages."
+        },
+        {
+          "name": "facts",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The facts file's exact text (chain-facts/1); the report records its SHA-256."
+        }
+      ],
+      "result": {
+        "name": "report",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "report": {
+              "type": "string",
+              "description": "The report's JSON text (exposure-report/1), as bmk scan writes it."
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "plan",
+      "summary": "bmk plan: the migration plan from a report and the facts it was computed from.",
+      "params": [
+        {
+          "name": "network",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "report",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The report's text."
+        },
+        {
+          "name": "facts",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The facts' text; a complete history."
+        },
+        {
+          "name": "descriptors",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The wallet's public descriptors."
+        },
+        {
+          "name": "destination",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "A ranged hash-committed descriptor the same scan derived."
+        },
+        {
+          "name": "fee_rate",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "sat/vB."
+        },
+        {
+          "name": "max_fee",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "sats per transaction."
+        },
+        {
+          "name": "per_cluster",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "include_small",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "A BIP 329 labels file's text."
+        }
+      ],
+      "result": {
+        "name": "plan",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "plan": {
+              "type": "string",
+              "description": "The plan's text (migration-plan/1), as bmk plan writes it."
+            },
+            "digest": {
+              "type": "string"
+            },
+            "transactions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "moving": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "kept": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "psbt",
+      "summary": "bmk psbt: the PSBT of each transaction of a plan for a signer, with its QR parts.",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "prev_txs",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The previous transactions, one hex transaction per line."
+        },
+        {
+          "name": "signer",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "coldcard-q, coldcard-mk4, keystone-3-pro, passport, jade, seedsigner, krux, sparrow or bitcoin-core."
+        },
+        {
+          "name": "policy",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "A custodian's policy (custody-policy/1), its file's exact text: the call returns nothing unless the plan holds to it and both quorums are met."
+        },
+        {
+          "name": "approvals",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The approvals file's text (lines of bmk-custody approve); required with policy."
+        }
+      ],
+      "result": {
+        "name": "psbts",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "signer": {
+              "type": "string"
+            },
+            "psbts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "base64": {
+                    "type": "string"
+                  },
+                  "inputs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "qr": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "finalize",
+      "summary": "bmk finalize: the signers' answers verified and the finalized transaction held to the plan.",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "transaction",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Default 0."
+        },
+        {
+          "name": "psbt",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The PSBT bmk psbt wrote for it, base64."
+        },
+        {
+          "name": "answers",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The signers' answers: base64, hex, or UR or BBQr parts one per line."
+        },
+        {
+          "name": "policy",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "A custodian's policy (custody-policy/1), its file's exact text: the call returns nothing unless the plan holds to it and both quorums are met."
+        },
+        {
+          "name": "approvals",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The approvals file's text (lines of bmk-custody approve); required with policy."
+        }
+      ],
+      "result": {
+        "name": "finalized",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "txid": {
+              "type": "string"
+            },
+            "hex": {
+              "type": "string"
+            },
+            "checks": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "signatures": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ignored": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "after",
+      "summary": "bmk after: the check after the migration, from the reports before and after it.",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "before",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "after",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "min_confirmations",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Default 6."
+        }
+      ],
+      "result": {
+        "name": "after",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "checks": {
+              "type": "array"
+            },
+            "levels": {
+              "type": "array"
+            },
+            "deposits_on_migrated_scripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "custody_check",
+      "summary": "bmk-custody check: a plan held to a custodian's policy with the approvals given; logged when the server keeps a log.",
+      "params": [
+        {
+          "name": "policy",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "approvals",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "at",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "A Unix time; default now."
+        }
+      ],
+      "result": {
+        "name": "evaluation",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "plan_digest": {
+              "type": "string"
+            },
+            "policy_digest": {
+              "type": "string"
+            },
+            "checks": {
+              "type": "array"
+            },
+            "policy_quorum": {
+              "type": "object"
+            },
+            "plan_quorum": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
+      "name": "log_verify",
+      "summary": "bmk-custody log-verify, on the server's audit log.",
+      "params": [
+        {
+          "name": "policy",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The policy whose approvers may sign checkpoints."
+        }
+      ],
+      "result": {
+        "name": "log",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "head": {
+              "type": "string"
+            },
+            "checkpoints": {
+              "type": "array"
+            },
+            "policies": {
+              "type": "array"
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    }
+  ]
+}

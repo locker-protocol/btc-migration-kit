@@ -1,0 +1,25 @@
+[package]
+name = "bmk-ops"
+description = "The operations of the migration kit on values in memory (scan, plan, PSBTs, finalization, the check after, the custodian's check), shared by the bmk command and the local API so that both give the same results. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+bmk-core = { workspace = true }
+bmk-inputs = { workspace = true }
+bmk-scan = { workspace = true }
+bmk-plan = { workspace = true }
+bmk-psbt = { workspace = true }
+bmk-transport = { workspace = true }
+bmk-finalize = { workspace = true }
+bmk-custody = { workspace = true }
+miniscript = { workspace = true }
+bitcoin = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

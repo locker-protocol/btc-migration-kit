@@ -27,16 +27,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bitcoin::hex::DisplayHex;
-use bitcoin::Network;
-use bmk_core::facts_json::{parse_facts, parse_network};
 use bmk_core::vectors::{run_reference_vectors, run_text_vectors};
-use bmk_inputs::addresses::parse_address_list;
-use bmk_inputs::descriptors::{parse_descriptor, parse_descriptor_file_noting, resolve_cosigner_sections};
-use bmk_inputs::disclosure::{parse_disclosed_xpub, parse_signed_message};
 use bmk_inputs::secrets::{arguments_hold_secret, find_secret};
-use bmk_inputs::xpub::parse_xpub;
 use bmk_scan::report::Report;
-use bmk_scan::{scan, Declarations, FactsInfo, ScanInput, ScanOptions, MAX_GAP_LIMIT};
 use clap::{Args, Parser, Subcommand};
 
 const EXIT_INTERNAL: u8 = 1;
@@ -176,10 +169,6 @@ fn read_text(path: &Path, limit: u64, what: &str, code: u8) -> Result<(String, S
     Ok((text, sha))
 }
 
-fn input_error(e: impl std::fmt::Display) -> Failure {
-    fail(EXIT_INPUT, format!("input refused: {e}"))
-}
-
 fn print_summary(report: &Report, out: &str) {
     let mut err = std::io::stderr();
     let s = &report.summary;
@@ -215,78 +204,30 @@ fn print_summary(report: &Report, out: &str) {
 }
 
 fn run_scan(args: ScanArgs) -> Result<(), Failure> {
-    let network: Network = parse_network(&args.network)
-        .ok_or_else(|| fail(EXIT_USAGE, "--network must be bitcoin, testnet, testnet4, signet or regtest"))?;
-    if args.gap_limit == 0 || args.gap_limit > MAX_GAP_LIMIT {
-        return Err(fail(EXIT_USAGE, format!("--gap-limit must be from 1 to {MAX_GAP_LIMIT}")));
-    }
-    if args.descriptors.is_empty()
-        && args.descriptor_files.is_empty()
-        && args.xpubs.is_empty()
-        && args.address_files.is_empty()
-    {
-        return Err(fail(EXIT_USAGE, "give at least one --descriptor, --descriptor-file, --xpub or --addresses"));
-    }
-
-    let mut inputs = Vec::new();
-    for d in &args.descriptors {
-        let label = format!("descriptor {}", inputs.len() + 1);
-        let parsed = parse_descriptor(d, network, &label).map_err(input_error)?;
-        inputs.push(ScanInput::Descriptor { parsed });
-    }
-    // Descriptor files are read together: a Coldcard multisig setup file covers the multisig
-    // sections of a Coldcard export given with it, and must agree with them.
-    let mut files = Vec::new();
-    let mut labels = Vec::new();
-    let mut digests = Vec::new();
+    let mut req = bmk_ops::scan::ScanRequest {
+        network: args.network.clone(),
+        descriptors: args.descriptors.clone(),
+        // Counted before they are read: the checks that need no file come first.
+        descriptor_files: vec![String::new(); args.descriptor_files.len()],
+        xpubs: args.xpubs.clone(),
+        address_lists: vec![String::new(); args.address_files.len()],
+        gap_limit: args.gap_limit,
+        disclosed_xpubs: args.disclosed_xpubs.clone(),
+        signed_messages: Vec::new(),
+        facts: Vec::new(),
+    };
+    bmk_ops::scan::precheck(&req).map_err(|f| fail(f.code, f.message))?;
     for (k, path) in args.descriptor_files.iter().enumerate() {
-        let label = format!("descriptor file {}", inputs.len() + k + 1);
-        let (text, file_sha256) = read_text(path, MAX_LIST_BYTES, "descriptor file", EXIT_INPUT)?;
-        files.push(parse_descriptor_file_noting(&text, network, &label).map_err(input_error)?);
-        labels.push(label);
-        digests.push(file_sha256);
+        req.descriptor_files[k] = read_text(path, MAX_LIST_BYTES, "descriptor file", EXIT_INPUT)?.0;
     }
-    let uncovered = resolve_cosigner_sections(&files, &labels).map_err(input_error)?;
-    for ((file, file_sha256), left_out) in files.into_iter().zip(digests).zip(uncovered) {
-        inputs.push(ScanInput::DescriptorFile { parsed: file.descriptors, file_sha256, left_out });
+    for (k, path) in args.address_files.iter().enumerate() {
+        req.address_lists[k] = read_text(path, MAX_LIST_BYTES, "address list", EXIT_INPUT)?.0;
     }
-    for x in &args.xpubs {
-        let label = format!("extended public key {}", inputs.len() + 1);
-        let parsed = parse_xpub(x, network, &label).map_err(input_error)?;
-        inputs.push(ScanInput::Xpub { parsed });
+    for path in &args.signed_messages {
+        req.signed_messages.push(read_text(path, MAX_MESSAGE_BYTES, "signed message", EXIT_INPUT)?.0);
     }
-    for path in &args.address_files {
-        let label = format!("address list {}", inputs.len() + 1);
-        let (text, file_sha256) = read_text(path, MAX_LIST_BYTES, "address list", EXIT_INPUT)?;
-        let entries = parse_address_list(&text, network, &label).map_err(input_error)?;
-        inputs.push(ScanInput::Addresses { entries, file_sha256 });
-    }
-
-    let mut declarations = Declarations::default();
-    for (i, x) in args.disclosed_xpubs.iter().enumerate() {
-        let d = parse_disclosed_xpub(x, network, &format!("disclosed extended public key {}", i + 1))
-            .map_err(input_error)?;
-        declarations.xpubs.push(d);
-    }
-    for (i, path) in args.signed_messages.iter().enumerate() {
-        let (text, _) = read_text(path, MAX_MESSAGE_BYTES, "signed message", EXIT_INPUT)?;
-        let m = parse_signed_message(&text, network, &format!("signed message {}", i + 1)).map_err(input_error)?;
-        declarations.signed_messages.push(m);
-    }
-
-    let bytes = read_limited(&args.facts, MAX_FACTS_BYTES, "facts file", EXIT_FACTS)?;
-    let sha256 = bmk_core::hashes::sha256(&bytes).to_lower_hex_string();
-    let text = String::from_utf8(bytes).map_err(|_| fail(EXIT_FACTS, "the facts file is not UTF-8 text"))?;
-    let parsed = parse_facts(&text).map_err(|e| fail(EXIT_FACTS, format!("facts refused: {e}")))?;
-    let info = FactsInfo::new(parsed.meta.clone(), sha256);
-    let options = ScanOptions::new(network, args.gap_limit);
-    let report = scan(&inputs, &declarations, &parsed.index, &info, &options).map_err(|e| match e {
-        bmk_scan::ScanError::NetworkMismatch { .. } => fail(EXIT_FACTS, format!("facts refused: {e}")),
-        bmk_scan::ScanError::GapLimitZero | bmk_scan::ScanError::GapLimitTooLarge => fail(EXIT_USAGE, e.to_string()),
-        bmk_scan::ScanError::Input(e) => input_error(e),
-        // ScanError is non-exhaustive: a refusal this version does not know is an internal error.
-        other => fail(EXIT_INTERNAL, other.to_string()),
-    })?;
+    req.facts = read_limited(&args.facts, MAX_FACTS_BYTES, "facts file", EXIT_FACTS)?;
+    let report = bmk_ops::scan::run(&req).map_err(|f| fail(f.code, f.message))?;
 
     let json = report.to_json_pretty();
     let destination = match args.out.as_deref() {
