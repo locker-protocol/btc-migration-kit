@@ -143,4 +143,5 @@ their level. See [THREAT-MODEL.md](../THREAT-MODEL.md).
 
 The report is a list of outputs and their levels; it moves no funds. Read the evidence of each
 `EXPOSED_AT_REST` output (the rule, and the transaction and height where the key was published or
-the script revealed) before you decide anything with your own wallet software.
+the script revealed) before you decide anything. To move them, see [MIGRATING.md](MIGRATING.md);
+a custodian, [CUSTODY.md](CUSTODY.md).

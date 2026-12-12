@@ -55,7 +55,9 @@ export const NAMES = /\blocker\b/i;
 /** No em dash and no emoji anywhere. */
 export const TYPOGRAPHY = new RegExp(`${String.fromCodePoint(0x2014)}|\\p{Extended_Pictographic}`, 'u');
 /** The documents written for the people who check their addresses. */
-export const PEOPLE_DOCS = (file) => ['docs/GUIDE.md', 'SECURITY.md', 'CONTRIBUTING.md'].includes(file) || file.startsWith('.github/');
+export const PEOPLE_DOCS = (file) =>
+    ['docs/GUIDE.md', 'docs/MIGRATING.md', 'docs/CUSTODY.md', 'docs/INTEGRATING.md', 'docs/API.md', 'SECURITY.md', 'CONTRIBUTING.md'].includes(file) ||
+    file.startsWith('.github/');
 /** What those documents never claim: a protection against an attacker of the future, or a future-proof state. */
 export const CLAIMS = /post-?quant|quantum-(safe|proof|resistant)|future-proof/i;
 

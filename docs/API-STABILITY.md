@@ -1,9 +1,11 @@
 # API stability of the library crates
 
-The kit is version 0.1.0-dev. Its four library crates (`bmk-core`, `bmk-inputs`, `bmk-scan`, and
-`bmk-sources`, which serves `bmk-facts` and makes no promise yet) are linked by the commands of
-this repository, by the proofs of concept in `pocs/`, and by other code that builds on them (an
-extension module compiled to WebAssembly, an adapter for other chains). This page says what a
+The kit is version 0.1.0-dev. Its library crates are linked by the commands of this repository,
+by the proofs of concept in `pocs/`, and by other code that builds on them (an extension module
+compiled to WebAssembly, an adapter for other chains). This page covers the first three, `bmk-core`,
+`bmk-inputs` and `bmk-scan`; the others (`bmk-sources`, which serves `bmk-facts`, the migration's
+`bmk-plan`, `bmk-psbt`, `bmk-transport` and `bmk-finalize`, the custodian's `bmk-custody`, and
+`bmk-ops` and `bmk-api`, which serve the command line and the local API) make no promise yet. This page says what a
 release may change without breaking them, and why each public type is marked as it is.
 
 ## The rule

@@ -224,6 +224,17 @@ bmk-custody export --plan plan.json --before report.json --after report-after.js
 * Not yet: an Esplora source (version 0.2, with a warning for any public instance), the speed
   target for 100,000 addresses, `musig()` key expressions (BIP 390), BIP 322 signed messages.
 
+## Documentation
+
+* [docs/GUIDE.md](docs/GUIDE.md): checking your addresses, from a fresh checkout to a report;
+* [docs/MIGRATING.md](docs/MIGRATING.md): moving the outputs a report shows, with your own signer;
+* [docs/CUSTODY.md](docs/CUSTODY.md): the custodian mode (policy, approvals, audit log, exports);
+* [docs/INTEGRATING.md](docs/INTEGRATING.md): for wallets and services (the WebAssembly module, the
+  crates, the API, the vectors to hold an integration to);
+* [docs/API.md](docs/API.md): the local API's reference;
+* [docs/FACTS-FORMAT.md](docs/FACTS-FORMAT.md) and [docs/API-STABILITY.md](docs/API-STABILITY.md);
+  [THREAT-MODEL.md](THREAT-MODEL.md).
+
 ## Build and run
 
 Rust 1.92 or later.
