@@ -176,7 +176,11 @@ fn derived_every_check_names_its_input_and_the_txid_is_fixed_by_the_plan() {
     let done = finalize(&base, &answers, &expected).unwrap();
     assert_eq!(done.tx.compute_txid(), expected.unsigned_tx.compute_txid());
     assert!(done.checks.iter().any(|c| c.detail == "input 1"));
-    assert!(done.checks.iter().any(|c| c.name == "txid equals the plan's"));
+    assert!(done.checks.iter().any(|c| c.name == "txid equals the one the plan fixed before signing"));
+    assert!(done
+        .checks
+        .iter()
+        .any(|c| c.name == "the transaction is the plan's once its scriptSigs and witnesses are set aside"));
     let message = FinalizeError::OtherTransaction { answer: Some(2) }.to_string();
     assert_eq!(message, "answer 2 is not the plan's transaction: the signer returned another transaction");
 }

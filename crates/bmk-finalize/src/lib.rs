@@ -11,8 +11,10 @@
 //!   carries the derivations and scripts; miniscript then finalizes it, its interpreter checking
 //!   every input again, and refuses an input whose threshold is not met;
 //! * **C4, before any broadcast**: the finalized transaction has the plan's inputs, sequences,
-//!   outputs (scripts and amounts), version and lock time, its txid is the plan's, and its fee is
-//!   the plan's and under the cap. Any difference blocks.
+//!   outputs (scripts and amounts), version and lock time; once its scriptSigs and witnesses are set
+//!   aside it is the plan's unsigned transaction; when every input is segwit, its txid is the one
+//!   the plan fixed before signing (a legacy input's scriptSig holds its signature, so no txid is
+//!   fixed then); and its fee is the plan's and under the cap. Any difference blocks.
 //!
 //! The previous outputs given here must be proven by the caller: read again from the person's own
 //! node, or carried by the full previous transaction, which this crate checks against the txid
@@ -25,7 +27,7 @@ use bitcoin::hashes::Hash as _;
 use bitcoin::psbt::Psbt;
 use bitcoin::secp256k1::{Message, Secp256k1, XOnlyPublicKey};
 use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType};
-use bitcoin::{Amount, Transaction, TxOut};
+use bitcoin::{Amount, ScriptBuf, Transaction, TxOut, Witness};
 use miniscript::descriptor::{DefiniteDescriptorKey, DescriptorType};
 use miniscript::psbt::PsbtExt as _;
 use miniscript::{Descriptor, ForEachKey as _};
@@ -310,12 +312,31 @@ fn verify_taproot(
 /// C4: the finalized transaction is the plan's.
 fn hold_to_plan(final_tx: &Transaction, expected: &Expected, prevouts: &[TxOut], checks: &mut Vec<Check>) {
     let plan = &expected.unsigned_tx;
+    let mut bare = final_tx.clone();
+    for txin in &mut bare.input {
+        txin.script_sig = ScriptBuf::new();
+        txin.witness = Witness::new();
+    }
     add(
         checks,
-        "txid equals the plan's",
-        final_tx.compute_txid() == plan.compute_txid(),
-        final_tx.compute_txid().to_string(),
+        "the transaction is the plan's once its scriptSigs and witnesses are set aside",
+        bare.compute_txid() == plan.compute_txid(),
+        bare.compute_txid().to_string(),
     );
+    // The txid the plan fixed before signing, when every input is segwit: a P2SH-wrapped input
+    // counted with the push of its redeem script. A legacy input's scriptSig holds its signature.
+    if expected.inputs.iter().all(|i| i.descriptor.desc_type().segwit_version().is_some()) {
+        let mut shape = plan.clone();
+        for (txin, i) in shape.input.iter_mut().zip(&expected.inputs) {
+            txin.script_sig = i.descriptor.unsigned_script_sig();
+        }
+        add(
+            checks,
+            "txid equals the one the plan fixed before signing",
+            final_tx.compute_txid() == shape.compute_txid(),
+            final_tx.compute_txid().to_string(),
+        );
+    }
     add(
         checks,
         "version and lock time are the plan's",

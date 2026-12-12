@@ -91,22 +91,41 @@ pub fn verify_value(plan: &Value, before: &Value, after: &Value, min_confirmatio
 
     let mut migrated = BTreeSet::new();
     for t in list(&plan["transactions"]) {
-        let txid = match t["txid"].as_str() {
-            Some(id) => id.to_string(),
-            None => t["unsigned_tx"]
-                .as_str()
-                .and_then(|h| bitcoin::consensus::encode::deserialize_hex::<bitcoin::Transaction>(h).ok())
-                .map(|tx| tx.compute_txid().to_string())
-                .unwrap_or_default(),
-        };
+        // The txid the plan fixed before signing; without one (a legacy input, whose scriptSig
+        // holds its signature), a planned output is found by its script, fresh when planned, and
+        // its exact amount.
+        let txid = t["txid"].as_str().map(str::to_string);
         for i in list(&t["inputs"]) {
             let op = i["outpoint"].as_str().unwrap_or_default().to_string();
             add("a spent output is gone", !outs_after.contains_key(&op), op);
         }
         for (vout, o) in list(&t["outputs"]).iter().enumerate() {
-            let op = format!("{txid}:{vout}");
-            let got = outs_after.get(&op);
             let want_value = o["value_sats"].as_u64().unwrap_or(0);
+            let (op, got) = match &txid {
+                Some(id) => {
+                    let op = format!("{id}:{vout}");
+                    let got = outs_after.get(&op).copied();
+                    (op, got)
+                }
+                None => {
+                    let found: Vec<(&String, &&Value)> = outs_after
+                        .iter()
+                        .filter(|(_, g)| {
+                            g["script_pubkey"] == o["script_pubkey"] && g["value_sats"].as_u64() == Some(want_value)
+                        })
+                        .collect();
+                    match found.as_slice() {
+                        [(op, g)] => (format!("{op} (found by script and amount: no txid before signing)"), Some(**g)),
+                        [] => {
+                            (format!("output {vout} (no txid before signing; none found by script and amount)"), None)
+                        }
+                        _ => (
+                            format!("output {vout} (no txid before signing; several found by script and amount)"),
+                            None,
+                        ),
+                    }
+                }
+            };
             let script_ok = got.and_then(|g| g["script_pubkey"].as_str()) == o["script_pubkey"].as_str();
             let value_ok = got.and_then(|g| g["value_sats"].as_u64()) == Some(want_value);
             let height = got.and_then(|g| g["height"].as_u64()).unwrap_or(0);

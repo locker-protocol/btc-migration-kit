@@ -10,6 +10,10 @@
         revealed scripts and leaves, the evidence it extracts itself from the listed transactions,
         the script's confirmed spend count, and the history coverage. Any difference fails.
 
+    python3 -I bench/differential/diff.py --reference DIR migration VECTORS.json
+        The same comparison for every report of the kit's end-to-end migration vectors
+        (vectors/migration/), before the migration and after it, against the facts each case holds.
+
 DIR is a checkout of github.com/duncan0k/pubkey-exposure-classification (the module is loaded from
 it; nothing is installed). Exit status: 0 no difference, 1 a difference, 2 usage or input error.
 Prints one line per difference and a summary.
@@ -57,6 +61,22 @@ def evidence_for(ref, facts, script_hex):
                              own_spend_count=count, complete=facts["history"] == "complete", bip360_active=active)
 
 
+def compare(ref, facts, report, label, differences):
+    """Compares one report with the reference's levels for the same facts; returns the outputs compared."""
+    if facts.get("indexed_commitments"):
+        sys.exit(f"{label}: records of a chain-wide index are not modelled by the reference; not compared")
+    cache, compared = {}, 0
+    for o in report["outputs"]:
+        spk = o["script_pubkey"]
+        if spk not in cache:
+            level = ref.classify(bytes.fromhex(spk), evidence_for(ref, facts, spk))
+            cache[spk] = level.value if hasattr(level, "value") else str(level)
+        compared += 1
+        if cache[spk] != o["level"]:
+            differences.append(f"{label}: {o['outpoint']} ({o['script_type']}): kit {o['level']}, reference {cache[spk]}")
+    return compared
+
+
 def cmd_facts(ref, pairs):
     compared, differences = 0, []
     for facts_path, report_path in pairs:
@@ -64,17 +84,28 @@ def cmd_facts(ref, pairs):
             facts = json.load(f)
         with open(report_path) as f:
             report = json.load(f)
-        if facts.get("indexed_commitments"):
-            sys.exit(f"{facts_path}: records of a chain-wide index are not modelled by the reference; not compared")
-        cache = {}
-        for o in report["outputs"]:
-            spk = o["script_pubkey"]
-            if spk not in cache:
-                level = ref.classify(bytes.fromhex(spk), evidence_for(ref, facts, spk))
-                cache[spk] = level.value if hasattr(level, "value") else str(level)
-            compared += 1
-            if cache[spk] != o["level"]:
-                differences.append(f"{report_path}: {o['outpoint']} ({o['script_type']}): kit {o['level']}, reference {cache[spk]}")
+        compared += compare(ref, facts, report, report_path, differences)
+    return summary(compared, differences)
+
+
+def cmd_migration(ref, path):
+    """Every report of the migration vectors: before the migration and, when the case reaches it, after."""
+    with open(path) as f:
+        vectors = json.load(f)
+    compared, differences, reports = 0, [], 0
+    for case in vectors["cases"]:
+        pairs = [(case["facts"], case["report"], f"{case['id']}: before")]
+        after = case.get("after")
+        if after:
+            pairs.append((after["facts"], after["report"], f"{case['id']}: after"))
+        for facts, report, label in pairs:
+            compared += compare(ref, json.loads(facts), json.loads(report), label, differences)
+            reports += 1
+    print(f"{len(vectors['cases'])} migration cases, {reports} reports")
+    return summary(compared, differences)
+
+
+def summary(compared, differences):
     for d in differences:
         print(f"DIFFERENCE {d}")
     print(f"{compared} outputs compared, {len(differences)} differences")
@@ -126,6 +157,8 @@ def main():
     if cmd == "facts" and rest and len(rest) % 2 == 0:
         ref = load_reference(ref_dir)
         sys.exit(cmd_facts(ref, list(zip(rest[0::2], rest[1::2]))))
+    if cmd == "migration" and len(rest) == 1:
+        sys.exit(cmd_migration(load_reference(ref_dir), rest[0]))
     print(__doc__)
     sys.exit(2)
 

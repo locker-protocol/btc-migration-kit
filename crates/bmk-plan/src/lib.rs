@@ -19,7 +19,8 @@
 //!   329 labels; an output without a label belongs to no known cluster), and a mode with one
 //!   transaction per cluster;
 //! * **what is fixed before signing** (B4, B5): each unsigned transaction, its txid when every input
-//!   is segwit, its weight, fee and rate, and a digest of the whole plan.
+//!   is segwit (a P2SH-wrapped input counted with its scriptSig), its weight, fee and rate, and a
+//!   digest of the whole plan.
 //!
 //! The planner sees public data only and signs nothing. Checking that a destination is fresh needs
 //! the chain facts: the caller gives the first fresh index.
@@ -154,7 +155,8 @@ pub struct PlannedTransaction {
     pub weight: Weight,
     /// The fee.
     pub fee: Amount,
-    /// The txid, known before signing when every input is segwit.
+    /// The txid, known before signing when every input is segwit (native, or wrapped in P2SH: its
+    /// scriptSig is the push of its redeem script); `None` when an input is legacy.
     pub txid: Option<Txid>,
     /// The clusters it spends together.
     pub clusters: BTreeSet<String>,
@@ -409,7 +411,16 @@ fn plan_transaction(
         }
     }
     let unsigned_tx = unsigned(&outputs);
-    let txid = all_segwit.then(|| unsigned_tx.compute_txid());
+    // Signing fills a segwit input's witness only, but a P2SH-wrapped one's scriptSig is the push of
+    // its redeem script, known before signing: the txid counts it. A legacy input's scriptSig holds
+    // its signature, so its transaction's txid is known only once signed.
+    let txid = all_segwit.then(|| {
+        let mut shape = unsigned_tx.clone();
+        for (txin, i) in shape.input.iter_mut().zip(&inputs) {
+            txin.script_sig = i.candidate.descriptor.as_ref().expect("planned").unsigned_script_sig();
+        }
+        shape.compute_txid()
+    });
     Ok(PlannedTransaction { inputs, outputs, unsigned_tx, weight, fee, txid, clusters })
 }
 

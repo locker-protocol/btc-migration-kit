@@ -4,9 +4,11 @@
 # kit-regtest-electrs and kit-regtest-esplora (127.0.0.1 only), the nine scenarios played on new
 # wallets, facts written by bmk-facts in its three node modes (full: a local index over Core's REST
 # interface; light: electrs, Esplora and a watch-only wallet of the node rescanned from a
-# birthday, each with and without neighbour scripts; utxo-set: scantxoutset over RPC), every output's level checked by bmk scan and by the reference implementation. A
-# reorganisation and an unconfirmed spend are played. The containers are stopped at the end
-# (KIT_KEEP=1 keeps them).
+# birthday, each with and without neighbour scripts; utxo-set: scantxoutset over RPC), every
+# output's level checked by bmk scan and by the reference implementation. A reorganisation and an
+# unconfirmed spend are played. The end-to-end migration vectors (vectors/migration/) are checked
+# against Bitcoin Core's finalizer and signer (vectors-core.sh). The containers are stopped at the
+# end (KIT_KEEP=1 keeps them).
 #
 #   KIT_REGTEST_DATA=/some/work/dir sh regtest/run.sh
 #
@@ -224,6 +226,11 @@ check "DERIVED: differential bench: the reference implementation gives every out
         > '$OUT/diff.log' 2>&1"
 [ -n "$REF" ] || echo "regtest: KIT_REFERENCE_DIR is not set: the differential bench fails, it is never skipped"
 cat "$OUT/diff.log" 2>/dev/null | tail -3
+
+# M2g: the migration vectors against Bitcoin Core (its finalizer and its signer).
+if KIT_RUN=$RUN BMK_BIN="$BMK" bash "$HERE/vectors-core.sh" "$OUT" > "$OUT/vectors-core.log" 2>&1; then :; else fails=$((fails + 1)); fi
+cat "$OUT/vectors-core.log"
+classes="$classes $(sed -nE 's/^(PASS|FAIL) ([A-Z]+):.*/\2/p' "$OUT/vectors-core.log" | tr '\n' ' ')"
 
 if python3 -I "$HERE/scenarios/check.py" "$OUT" > "$OUT/check.log"; then :; else fails=$((fails + 1)); fi
 cat "$OUT/check.log"

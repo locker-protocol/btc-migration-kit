@@ -15,7 +15,8 @@
 #            the binary if it is not cargo-deny on the PATH
 #   vectors  bmk vectors (the BIP 362 text vectors and the 145 reference vectors), then the
 #            differential bench against the reference implementation of BIP 362, read from the
-#            checkout KIT_REFERENCE_DIR names (github.com/duncan0k/pubkey-exposure-classification);
+#            checkout KIT_REFERENCE_DIR names (github.com/duncan0k/pubkey-exposure-classification),
+#            on its vectors and on every report of the migration vectors (vectors/migration/);
 #            without it the step fails: a bench not run is not a bench passed
 #   wasm     the WebAssembly module (crates/bmk-wasm): rebuilt from a copy of the sources and
 #            compared byte for byte with wasm/pkg/manifest.json, then its tests
@@ -42,7 +43,9 @@ step_vectors() {
         echo "vectors: KIT_REFERENCE_DIR is not set: the differential bench needs a checkout of the reference implementation" >&2
         return 1
     fi
-    PYTHONDONTWRITEBYTECODE=1 python3 -I bench/differential/diff.py --reference "$KIT_REFERENCE_DIR" vectors
+    PYTHONDONTWRITEBYTECODE=1 python3 -I bench/differential/diff.py --reference "$KIT_REFERENCE_DIR" vectors || return 1
+    PYTHONDONTWRITEBYTECODE=1 python3 -I bench/differential/diff.py --reference "$KIT_REFERENCE_DIR" migration \
+        vectors/migration/migration-vectors-1.json
 }
 step_wasm() { node wasm/build.mjs --check && node --test wasm/module.test.mjs; }
 step_web() { node web/build.mjs --check && node --test web/page.test.mjs; }

@@ -422,7 +422,11 @@ pub(crate) fn run_psbt(args: PsbtArgs) -> Result<(), Failure> {
             .map_err(|e| fail(EXIT_INPUT, format!("plan refused: transaction {n}: {e}")))?;
         for (i, (outpoint, prevout, descriptor)) in t.inputs.iter().enumerate() {
             let input = &mut psbt.inputs[i];
-            input.witness_utxo = Some(prevout.clone());
+            // BIP 174: the spent output alone is for segwit inputs; a legacy input carries its full
+            // previous transaction only, which is required below.
+            if descriptor.desc_type().segwit_version().is_some() {
+                input.witness_utxo = Some(prevout.clone());
+            }
             match prevs.get(&outpoint.txid) {
                 Some(prev) if prev.output.get(outpoint.vout as usize) == Some(prevout) => input.non_witness_utxo = Some(prev.clone()),
                 Some(_) => {

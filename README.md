@@ -118,12 +118,19 @@ bmk after --plan plan.json --before report.json --after report-after.json
   Every QR decoder is bounded before it allocates.
 * `bmk finalize` (crate `bmk-finalize`): nothing of an answer is kept but its signatures, each
   verified against a sighash recomputed from the plan, multisig included; then the transaction is
-  held to the plan (txid, inputs, outputs, fee under the cap) before anything is broadcast.
+  held to the plan before anything is broadcast: once its scriptSigs and witnesses are set aside it
+  is the plan's unsigned transaction (inputs, sequences, outputs), its fee is under the cap, and,
+  when every input is segwit, its txid is the one the plan fixed before signing (a P2SH-wrapped
+  input counted with the push of its redeem script; a legacy input's scriptSig holds its signature,
+  so no txid is fixed then, and `bmk after` finds its outputs by script and amount).
 * `bmk after`: the planned outputs arrived and are confirmed, the spent ones are gone, the kept ones
   did not move, the totals per level before and after, and an alert for any payment to a migrated
   script.
-* Not yet: the signer bench on real devices (Coldcard, Keystone, Passport, Jade, SeedSigner, Krux),
-  published end-to-end vectors, the Esplora and Bitcoin Core wallet sources.
+* End-to-end vectors: `vectors/migration/` (lot M2g), thirteen cases from the facts to the check
+  after the migration (P2WPKH, P2PKH, P2SH-P2WPKH, P2TR, 2-of-3 P2WSH, and the refusals), replayed
+  byte for byte by the tests, checked against the reference implementation of BIP 362 in the CI,
+  and against Bitcoin Core in the regtest bench (its own finalizer, and as a software signer).
+* Not yet: the signer bench on real devices (Coldcard, Keystone, Passport, Jade, SeedSigner, Krux).
 
 ## What it does not do
 
@@ -384,13 +391,16 @@ KIT_REGTEST_DATA=/tmp/kit-regtest KIT_REFERENCE_DIR=/path/to/pubkey-exposure-cla
 KIT_DIFF_DATA=/tmp/kit-tables-diff BTC_INDEXER=/path/to/btc-exposure-index/btc-indexer/target/release/btc-indexer \
     sh regtest/tables-diff.sh                     # index-tables against btc-exposure-index's scanner
 python3 -I bench/differential/diff.py --reference /path/to/pubkey-exposure-classification vectors
+python3 -I bench/differential/diff.py --reference /path/to/pubkey-exposure-classification \
+    migration vectors/migration/migration-vectors-1.json
 ```
 
 The differential bench (`bench/differential/diff.py`) runs the reference implementation of BIP 362
 (Python, loaded from a checkout, nothing installed) next to the kit: on the 145 reference vectors
 (same counts by kind, every vector passing in both), and on every output of a report, where the
 reference classifies the same script under the same evidence: the regtest reports, and any report
-written from real facts (`diff.py --reference DIR facts FACTS.json REPORT.json`). Any difference
+written from real facts (`diff.py --reference DIR facts FACTS.json REPORT.json`), and every report
+of the migration vectors (`diff.py --reference DIR migration FILE`). Any difference
 fails. Facts that carry records of a chain-wide index are not compared: the reference does not
 model them.
 
@@ -434,7 +444,8 @@ workspace.
   (see "The address-check page" above).
 * `bench/differential/`: the kit against the reference implementation of BIP 362.
 * `fuzz/`: libFuzzer targets (nightly, outside the workspace).
-* `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation),
+* `schema/`, `vectors/` (`reference/`: the 145 vectors of the reference implementation;
+  `migration/`: the end-to-end migration vectors),
   `examples/`, `docs/` (`API-STABILITY.md`: which public types may grow without a breaking release,
   and why the others may not).
 

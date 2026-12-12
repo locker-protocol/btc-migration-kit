@@ -181,6 +181,22 @@ fn derived_the_txid_is_fixed_by_segwit_inputs_and_the_digest_follows_the_plan() 
     assert_eq!(t.txid, Some(t.unsigned_tx.compute_txid()));
     let legacy = vec![candidate("pkh", 0, 0, 80_000, Level::ExposedAtRest, None)];
     assert_eq!(plan(&legacy, &destination(), &options()).unwrap().transactions[0].txid, None);
+    // A P2SH-wrapped segwit input: its scriptSig, the push of its redeem script, is known before
+    // signing and counts in the txid (the migration vectors found the unsigned txid used instead).
+    let wrapped_desc = desc(&format!("sh(wpkh({}/0/*))", xpub(1))).at_derivation_index(0).unwrap();
+    let wrapped = vec![Candidate {
+        outpoint: OutPoint { txid: Txid::from_byte_array([9; 32]), vout: 0 },
+        value: Amount::from_sat(80_000),
+        script_pubkey: wrapped_desc.script_pubkey(),
+        level: Level::ExposedAtRest,
+        descriptor: Some(wrapped_desc.clone()),
+        cluster: None,
+    }];
+    let w = plan(&wrapped, &destination(), &options()).unwrap();
+    let mut shape = w.transactions[0].unsigned_tx.clone();
+    shape.input[0].script_sig = wrapped_desc.unsigned_script_sig();
+    assert_eq!(w.transactions[0].txid, Some(shape.compute_txid()));
+    assert_ne!(w.transactions[0].txid, Some(w.transactions[0].unsigned_tx.compute_txid()));
     let v = segwit.to_value();
     assert_eq!(v["format"], "migration-plan/1");
     assert_eq!(v, plan(&wallet_candidates(), &destination(), &options()).unwrap().to_value());
