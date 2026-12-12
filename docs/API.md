@@ -40,6 +40,7 @@ A refusal of the kit has the code `-32000` minus the exit code `bmk` would give,
 | -32002 | usage error |
 | -32003 | an input refused |
 | -32004 | the facts refused, or of another network |
+| -32005 | the audit log could not be read or written: the call returns nothing |
 | -32007 | a check before or after the broadcast failed, or the custodian's policy refused the plan |
 | -32700, -32600, -32601, -32602 | not JSON, not a JSON-RPC 2.0 request, no such method, a parameter missing, unknown or of another type |
 
@@ -132,6 +133,17 @@ bmk after: the check after the migration, from the reports before and after it.
 
 Result: an object with `ok`, `checks`, `levels`, `deposits_on_migrated_scripts`.
 
+### `custody_policy`
+
+A custodian's policy read and checked: its digest, network, limits, hours, allowed destinations and approvers, and whether the approvals given meet its own quorum.
+
+| Parameter | Required | Type | |
+| --- | --- | --- | --- |
+| `policy` | yes | text | The policy file's exact text. |
+| `approvals` | no | text | The approvals file's text. |
+
+Result: an object with `digest`, `network`, `limits`, `allowed_destinations`, `approvers`, `policy_quorum`, `plan_quorum_needed`.
+
 ### `custody_check`
 
 bmk-custody check: a plan held to a custodian's policy with the approvals given; logged when the server keeps a log.
@@ -153,7 +165,7 @@ bmk-custody log-verify, on the server's audit log.
 | --- | --- | --- | --- |
 | `policy` | yes | text | The policy whose approvers may sign checkpoints. |
 
-Result: an object with `ok`, `entries`, `head`, `checkpoints`, `policies`, `problems`.
+Result: an object with `ok`, `entries`, `events`, `head`, `checkpoints`, `policies`, `problems`.
 
 ### `custody_export`
 

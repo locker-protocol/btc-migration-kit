@@ -114,3 +114,24 @@ with the plan's digest and the log's head on every row. The export is appended t
 `bmk-api` serves the same functions on this machine (JSON-RPC, a cookie file as with Bitcoin Core):
 see [API.md](API.md). Started with `--log`, it appends the custodian's events to that log; without
 it, it writes nothing.
+
+## 7. The window
+
+The same steps in a desktop window, for a custodian who would rather not type them
+([desktop/README.md](../desktop/README.md) says how to build and run it):
+
+1. **Policy**: the policy file and the approvals; its limits, hours, destinations and approvers,
+   and who signed it.
+2. **Plan**: a plan opened, or made from a report and its facts; held to the policy at once, every
+   check and both quorums shown, and logged.
+3. **Signers**: the PSBTs for the signer chosen, as a file or as a QR code whose parts turn.
+4. **Finalize**: the signers' answers (one per cosigner), verified against the plan; the
+   transaction to test and broadcast on your own node.
+5. **After**: the check once the transactions confirm.
+6. **Export**: the batch for reporting, JSON and CSV.
+7. **Audit log**: the chain verified, its head, its checkpoints and every entry.
+
+Each step is a call of the local API, made in the window's own process; the window first asks for
+the audit log, an existing one or a new one, and appends every event to it, refusals included. It
+holds no key: approvals are still signed with `bmk-custody approve` and checkpoints with
+`bmk-custody log-checkpoint`, transactions on the signers. It connects nowhere.

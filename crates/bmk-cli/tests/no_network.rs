@@ -354,8 +354,11 @@ fn derived_package_count_agrees_and_sources_use_no_banned_api() {
 #[test]
 fn derived_the_api_crate_listens_in_its_server_only_never_connects_and_its_library_does_no_io() {
     // bmk-api (M4c) serves the local API: its server (src/bin) listens on a loopback address or a
-    // Unix socket; it connects nowhere and runs no program, and its library performs no I/O.
+    // Unix socket; it connects nowhere and runs no program. Its library performs no I/O but in
+    // src/local.rs, which reads and appends the audit log (files only: no socket, no program, no
+    // environment), for the server and the desktop window (M4d).
     let mut server_listens = false;
+    let mut log_module = false;
     for (file, text) in sources_of("bmk-api") {
         let in_server = file.components().any(|c| c.as_os_str() == "bin");
         if in_server {
@@ -363,12 +366,19 @@ fn derived_the_api_crate_listens_in_its_server_only_never_connects_and_its_libra
             for banned in ["connect(", "ToSocketAddrs", "UdpSocket", "Command::new", "process::Command"] {
                 assert!(!text.contains(banned), "{} uses {banned}", file.display());
             }
+        } else if file.file_name().is_some_and(|n| n == "local.rs") {
+            log_module = true;
+            assert!(banned_uses(&text).is_empty(), "{} uses {:?}", file.display(), banned_uses(&text));
+            let io: Vec<&str> =
+                library_io_uses(&text).into_iter().filter(|api| !matches!(*api, "std::fs" | "std::io")).collect();
+            assert!(io.is_empty(), "{} uses {io:?}", file.display());
         } else {
             assert!(banned_uses(&text).is_empty(), "{} uses {:?}", file.display(), banned_uses(&text));
             assert!(library_io_uses(&text).is_empty(), "{} uses {:?}", file.display(), library_io_uses(&text));
         }
     }
     assert!(server_listens, "the server was expected to listen on TCP and on a Unix socket");
+    assert!(log_module, "the audit log's module was expected in the library");
 }
 
 #[test]

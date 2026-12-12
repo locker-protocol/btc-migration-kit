@@ -2,7 +2,7 @@
 
 use bmk_custody::engine::Evaluation;
 use bmk_custody::policy::Policy;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::{fail, Failure, EXIT_INPUT};
 
@@ -15,16 +15,7 @@ pub fn check(policy: &[u8], approvals: &str, plan: &Value, at: u64) -> Result<(P
 }
 
 /// The log event of a check, made at `step` (psbt, finalize or check).
-pub fn checked_event(e: &Evaluation, step: &str) -> Value {
-    json!({
-        "kind": "plan-checked",
-        "step": step,
-        "plan": e.plan_digest,
-        "ok": e.ok(),
-        "approved_by": e.plan_quorum.approved_by,
-        "failed": e.checks.iter().filter(|k| !k.ok).map(|k| k.name).collect::<Vec<_>>(),
-    })
-}
+pub use bmk_custody::engine::checked_event;
 
 /// The lines `bmk` prints for an evaluation: the failed checks, then the two quorums.
 pub fn report_lines(e: &Evaluation) -> Vec<String> {

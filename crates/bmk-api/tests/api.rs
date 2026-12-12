@@ -299,6 +299,20 @@ fn inverse_with_a_log_the_gate_and_the_check_append_to_it_and_log_verify_reads_t
     assert_eq!(first["event"]["ok"], false);
     let v = result(&s, "log_verify", json!({ "policy": policy }));
     assert_eq!((v["ok"].clone(), v["entries"].clone()), (json!(true), json!(4)));
+    // The entries as the log holds them, each check with the step it was made at.
+    let events = v["events"].as_array().expect("events");
+    let seen: Vec<(Value, Value, Value)> =
+        events.iter().map(|e| (e["seq"].clone(), e["event"]["kind"].clone(), e["event"]["step"].clone())).collect();
+    assert_eq!(
+        seen,
+        [
+            (json!(0), json!("plan-checked"), json!("psbt")),
+            (json!(1), json!("plan-checked"), json!("psbt")),
+            (json!(2), json!("psbts-written"), Value::Null),
+            (json!(3), json!("plan-checked"), json!("check")),
+        ]
+    );
+    assert_eq!(events[0]["event"]["ok"], false);
     // The export of the batch (M4e), tied to the log's head, and logged.
     let x = result(
         &s,
@@ -346,4 +360,122 @@ fn derived_the_published_schema_lists_exactly_the_methods_and_parameters_served(
         let r = bmk_api::call(name, &json!({ "not_a_parameter": 1 }), &server).result;
         assert!(r.is_err_and(|e| e.message.contains("unknown parameter")), "{name} accepts an undocumented parameter");
     }
+}
+
+/// The policy text of `windows`, approvers 11 and 12, and the approvals of it by `approvers`.
+fn policy_with(windows: &[&str], approvers: &[u8]) -> (String, String) {
+    let sk = |i: u8| SecretKey::from_slice(&[i; 32]).expect("key");
+    let key = |i: u8| {
+        Keypair::from_secret_key(&Secp256k1::new(), &sk(i)).x_only_public_key().0.serialize().to_lower_hex_string()
+    };
+    let c = case("wpkh-at-rest");
+    let policy = serde_json::to_string_pretty(&json!({
+        "format": "custody-policy/1",
+        "network": "regtest",
+        "limits": { "max_sats_per_tx": 1_000_000, "max_sats_per_batch": 2_000_000, "max_feerate_sat_vb": 10,
+                    "max_fee_sats_per_tx": 10_000, "windows_utc": windows },
+        "destinations": { "allowed_descriptors": [c["destination"]] },
+        "approvals": { "policy_quorum": 2, "plan_quorum": 2,
+                       "approvers": [{ "name": "A", "key": key(11) }, { "name": "B", "key": key(12) }] },
+    }))
+    .expect("policy");
+    let digest = bmk_custody::sha256(policy.as_bytes());
+    let lines: Vec<String> =
+        approvers.iter().map(|i| Approval::sign(Subject::Policy(digest), &sk(*i)).to_line()).collect();
+    (policy, lines.join("\n") + "\n")
+}
+
+#[test]
+fn passing_custody_policy_reads_the_limits_hours_and_approvers_and_counts_the_policy_quorum() {
+    let server = bmk_api::Server::default();
+    let windows = ["Mon-Fri 08:00-18:00", "Mon,Wed,Sun 09:00-10:30"];
+    let (policy, both) = policy_with(&windows, &[11, 12]);
+    let r = bmk_api::call("custody_policy", &json!({ "policy": policy, "approvals": both }), &server)
+        .result
+        .expect("policy");
+    assert_eq!(r["digest"], bmk_custody::sha256(policy.as_bytes()).to_lower_hex_string());
+    assert_eq!(r["network"], "regtest");
+    assert_eq!(r["limits"]["windows_utc"], json!(windows), "the hours read back as the policy writes them");
+    assert_eq!(r["limits"]["max_sats_per_batch"], 2_000_000);
+    let names: Vec<&str> =
+        r["approvers"].as_array().expect("approvers").iter().filter_map(|a| a["name"].as_str()).collect();
+    assert_eq!(names, ["A", "B"]);
+    assert_eq!(r["policy_quorum"]["met"], true);
+    assert_eq!(r["plan_quorum_needed"], 2);
+}
+
+#[test]
+fn breaking_custody_policy_refuses_a_text_that_is_no_policy_and_counts_one_approval_short() {
+    let server = bmk_api::Server::default();
+    let c = case("wpkh-at-rest");
+    let e =
+        bmk_api::call("custody_policy", &json!({ "policy": c["plan"]["text"] }), &server).result.expect_err("a plan");
+    assert_eq!(e.code, -32003);
+    let (policy, one) = policy_with(&[], &[11]);
+    let r = bmk_api::call("custody_policy", &json!({ "policy": policy, "approvals": one }), &server)
+        .result
+        .expect("policy");
+    assert_eq!(
+        (r["policy_quorum"]["met"].clone(), r["policy_quorum"]["approved_by"].clone()),
+        (json!(false), json!(["A"]))
+    );
+    let e = bmk_api::call("custody_policy", &json!({ "policy": policy, "approvals": "not an approval\n" }), &server)
+        .result
+        .expect_err("approvals");
+    assert_eq!(e.code, -32003);
+}
+
+#[cfg(unix)]
+#[test]
+fn breaking_a_log_the_server_cannot_append_to_returns_nothing_and_a_log_it_cannot_read_stops_it_at_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("log-ro");
+    let out = Command::new(env!("CARGO_BIN_EXE_bmk-api"))
+        .args(["--listen", "127.0.0.1:0", "--cookie-file", &d.join("c").display().to_string()])
+        .args(["--log", &d.display().to_string()])
+        .output()
+        .expect("run");
+    assert_eq!(out.status.code(), Some(5), "a directory for a log: {}", String::from_utf8_lossy(&out.stderr));
+    let log = d.join("audit.log");
+    std::fs::write(&log, "").expect("log");
+    let s = start(&d, &["--listen", "127.0.0.1:0"], Some(&log));
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o400)).expect("read-only");
+    let c = case("wpkh-at-rest");
+    let (policy, both) = custody(&c, &[11, 12]);
+    let v = rpc(
+        &s,
+        "psbt",
+        json!({ "plan": c["plan"]["text"], "prev_txs": prev_txs(&c), "signer": "bitcoin-core", "policy": policy, "approvals": both }),
+    );
+    assert_eq!(v["error"]["code"], -32005, "{v}");
+    assert!(v.get("result").is_none(), "no PSBT when its check could not be logged");
+    assert_eq!(std::fs::read_to_string(&log).expect("log"), "");
+    assert_eq!(result(&s, "getinfo", Value::Null)["writes_log"], true, "a call with nothing to log still answers");
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o600)).expect("writable again");
+    assert!(result(&s, "custody_check", json!({ "policy": policy, "approvals": both, "plan": c["plan"]["text"] }))
+        ["ok"]
+        .as_bool()
+        .expect("ok"));
+    assert_eq!(std::fs::read_to_string(&log).expect("log").lines().count(), 1, "writable again, the check is logged");
+}
+
+#[test]
+fn inverse_a_log_cut_inside_its_last_line_takes_no_line_and_a_whole_one_takes_the_next_seq() {
+    let c = case("wpkh-at-rest");
+    let (policy, _) = custody(&c, &[11]);
+    let p = bmk_custody::policy::parse(policy.as_bytes()).expect("policy");
+    let events: bmk_api::LogEvents = Some((p, vec![json!({ "kind": "plan-checked" }), json!({ "kind": "exported" })]));
+    assert_eq!(bmk_api::log_lines("anything", 1, &None).expect("nothing to log"), Vec::<String>::new());
+    let lines = bmk_api::log_lines("", 7, &events).expect("lines");
+    assert_eq!(lines.len(), 2);
+    let whole = lines.join("\n") + "\n";
+    let cut = &whole[..whole.len() - 3];
+    let e = bmk_api::log_lines(cut, 8, &events).expect_err("a cut log");
+    assert!(e.contains("not complete"), "{e}");
+    let next = bmk_api::log_lines(&whole, 8, &events).expect("next");
+    let seq: Vec<u64> =
+        next.iter().map(|l| serde_json::from_str::<Value>(l).expect("json")["seq"].as_u64().expect("seq")).collect();
+    assert_eq!(seq, [2, 3]);
+    let report = bmk_custody::log::verify(&(whole + &next.join("\n") + "\n"), &[]);
+    assert!(report.ok(), "{:?}", report.problems);
 }

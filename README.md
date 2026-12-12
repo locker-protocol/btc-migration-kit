@@ -173,12 +173,14 @@ bmk-custody export --plan plan.json --before report.json --after report-after.js
   (`--listen 127.0.0.1:PORT`) or a Unix socket (`--socket PATH`), with HTTP basic authentication by
   a cookie the server writes at each start (`__cookie__:<64 hex>`, readable by its owner only), as
   Bitcoin Core does. Its methods are the command line's (`scan`, `plan`, `psbt`, `finalize`,
-  `after`, `custody_check`, `log_verify`, and `getinfo`), on the texts the command line would read
+  `after`, `custody_policy`, `custody_check`, `log_verify`, `custody_export`, and `getinfo`), on the
+  texts the command line would read
   from its files, through the same code (crate `bmk-ops`): the whole migration of the M2g vectors
   through the API gives their outputs byte for byte. `psbt` and `finalize` take the custodian's
   policy and approvals as the command line does. Read-only unless the server is started with
   `--log`; it then appends the custodian's events, refusals included, to that log and to nothing
-  else. It connects nowhere. Schema: `schema/bmk-api-1.json` (OpenRPC).
+  else, and a call whose events cannot be appended returns nothing (error -32005), as `bmk` then
+  writes nothing. It connects nowhere. Schema: `schema/bmk-api-1.json` (OpenRPC).
 * **Exports for reporting** (M4e): one batch as JSON (`custody-export/1`) and CSV, each output moved
   (its level before, its destination and, with the report after, where it arrived and with how many
   confirmations) and each output kept with its reason, the totals per level before and after, the
@@ -186,7 +188,13 @@ bmk-custody export --plan plan.json --before report.json --after report-after.js
   the audit log, which must verify; the JSON carries its own digest, every CSV row the plan's digest
   and the log's head, and no CSV field can be read as a spreadsheet formula. The export is logged.
   Through the API: `custody_export`.
-* Not yet: the graphical interface (M4d); the follow-up of a pilot custodian (P5).
+* **The window** (M4d, `desktop/`): the custodian mode step by step in a desktop window (Tauri):
+  the policy and its approvers, the plan opened or made and held to the policy, the PSBTs as files
+  or animated QR codes for nine signers, the signers' answers finalized, the check after, the
+  export, and the audit log read entry by entry. Every step is a call of the local API, made in
+  the window's own process with the audit log the custodian opens; the window holds no key and
+  connects nowhere. See [desktop/README.md](desktop/README.md).
+* Not yet: signed builds of the window (M5b); the follow-up of a pilot custodian (P5).
 
 ## What it does not do
 
@@ -494,8 +502,12 @@ workspace.
   signatures and the checks before broadcast). No I/O.
 * `crates/bmk-ops`: the operations of the command line on values in memory (scan, plan, PSBTs,
   finalization, the check after, the custodian's check), shared by `bmk` and the local API. No I/O.
-* `crates/bmk-api`: the local API's methods (no I/O) and its server, `bmk-api`, which listens on
-  this machine only.
+* `crates/bmk-api`: the local API's methods (no I/O but the audit log's module, `local`, which
+  reads and appends that one file) and its server, `bmk-api`, which listens on this machine only.
+* `desktop/`: the custodian's window (M4d): its page (`desktop/ui`, no framework, no CDN), its
+  native side (`desktop/src-tauri`, a Cargo workspace of its own, since Tauri brings an async
+  runtime and a web view the kit's workspace refuses), and its development server and proofs
+  (`desktop/dev`).
 * `crates/bmk-custody`: the custodian mode (policy, approvals, the gate's engine, the audit log),
   its library without I/O, and the `bmk-custody` command, which signs with an approver's key.
 * `crates/bmk-sources`: the `bmk-facts` command and its sources (Electrum, Esplora, Bitcoin Core

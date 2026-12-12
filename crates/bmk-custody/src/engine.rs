@@ -2,7 +2,7 @@
 //! broadcast. Every check is reported, held or not; the plan passes only when all hold.
 
 use bitcoin::hex::{DisplayHex, FromHex};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::approval::{quorum, Approval, Quorum, Subject};
 use crate::policy::{in_window, normalize_descriptor, Policy};
@@ -110,4 +110,17 @@ pub fn evaluate(policy: &Policy, approvals: &[Approval], plan: &Value, at: u64) 
     let policy_quorum = quorum(&Subject::Policy(policy.digest), approvals, &policy.approvers, policy.policy_quorum);
     let plan_quorum = quorum(&Subject::Plan(digest), approvals, &policy.approvers, policy.plan_quorum);
     Ok(Evaluation { checks, policy_quorum, plan_quorum, plan_digest: digest.to_lower_hex_string() })
+}
+
+/// The audit log's event for an evaluation made at `step` (`check`, `psbt` or `finalize`): the same
+/// from `bmk`, `bmk-custody` and the local API.
+pub fn checked_event(e: &Evaluation, step: &str) -> Value {
+    json!({
+        "kind": "plan-checked",
+        "step": step,
+        "plan": e.plan_digest,
+        "ok": e.ok(),
+        "approved_by": e.plan_quorum.approved_by,
+        "failed": e.checks.iter().filter(|k| !k.ok).map(|k| k.name).collect::<Vec<_>>(),
+    })
 }

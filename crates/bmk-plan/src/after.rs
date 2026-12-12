@@ -147,7 +147,12 @@ pub fn verify_value(plan: &Value, before: &Value, after: &Value, min_confirmatio
         add(
             "a kept output did not move and kept its level",
             level_before.is_some() && level_before == level_after,
-            format!("{op}: {level_after:?}"),
+            match (level_before, level_after) {
+                (Some(b), Some(a)) if a == b => format!("{op}: {a}"),
+                (Some(b), Some(a)) => format!("{op}: {b} before, {a} after"),
+                (Some(b), None) => format!("{op}: {b} before, gone after"),
+                (None, _) => format!("{op}: not in the report before"),
+            },
         );
     }
 

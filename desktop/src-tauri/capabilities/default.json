@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The window's only rights: the core's defaults. Its three commands (rpc, save_text, choose_log) are the application's own; no plugin is reachable from the page.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -137,10 +137,24 @@ not encrypt it and keeps no copy. Labels in the report are generic (`descriptor 
   by the user.
 * **What a call can do.** Compute and return, as the command line does on the same texts. It never
   holds a key and never broadcasts. The one state it changes is the custodian's audit log, and only
-  when started with `--log`.
+  when started with `--log`; a call whose events cannot be appended to it returns nothing.
 * **Bounds.** One request per connection, headers of 16 KiB and bodies of 300 MiB at most, a read
   timeout of 60 seconds; requests are served one at a time, so a slow or large call delays the next
   (a local denial of service by a process of the same user, which could stop the server anyway).
+
+## The custodian's window (`desktop/`)
+
+* **What it holds.** No key: approvals and checkpoints are signed with `bmk-custody`, transactions
+  on the signers. It reads the files the custodian opens and writes only where the custodian saves,
+  and the audit log the custodian chose.
+* **Reach.** The page calls the kit through three commands of its own (`rpc`, `choose_log`,
+  `save_text`), answered in the same process: no socket is opened, no program run (a test checks
+  its sources). Its CSP allows its own files and those commands only, no inline script or style;
+  everything it shows is set as text, never read as HTML. Its rights are Tauri's core defaults and
+  no plugin's.
+* **Trust.** The window shows what the kit answers; what it shows is only as good as the files
+  opened. The policy's approvers must still be known by other means ([docs/CUSTODY.md](docs/CUSTODY.md)),
+  and the log's head published elsewhere.
 
 ## Open items
 

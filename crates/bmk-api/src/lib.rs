@@ -1,7 +1,9 @@
 //! The local API of the migration kit (lot M4c, study of 2026-12-08, section 4.7, E3): JSON-RPC
 //! 2.0 methods with the functions of the command line, on the texts the command line would read
-//! from its files. This library answers one request at a time and performs no I/O; the
-//! `bmk-api` command serves it on this machine only (`schema/bmk-api-1.json` describes it).
+//! from its files. This library answers one request at a time and performs no I/O, but in
+//! [`local`], which reads and appends the custodian's audit log; the `bmk-api` command serves it on
+//! this machine only (`schema/bmk-api-1.json` describes it), and the custodian's desktop window
+//! (`desktop/`) calls it in its own process.
 //!
 //! Every method computes and returns; the only state the server changes is the custodian's audit
 //! log, and only when it was started with one: a method that checks a plan against a policy then
@@ -9,14 +11,26 @@
 
 #![forbid(unsafe_code)]
 
+pub mod local;
+
 use bitcoin::hex::DisplayHex as _;
 use bmk_ops::migrate::PlanRequest;
 use bmk_ops::Failure;
 use serde_json::{json, Map, Value};
 
 /// The methods, as the schema lists them.
-pub const METHODS: [&str; 9] =
-    ["getinfo", "scan", "plan", "psbt", "finalize", "after", "custody_check", "log_verify", "custody_export"];
+pub const METHODS: [&str; 10] = [
+    "getinfo",
+    "scan",
+    "plan",
+    "psbt",
+    "finalize",
+    "after",
+    "custody_policy",
+    "custody_check",
+    "log_verify",
+    "custody_export",
+];
 
 /// JSON-RPC error codes: the standard ones, and `-32000 - exit code` for a refusal of the kit
 /// (input refused -32003, facts refused -32004, a check before or after the broadcast -32007).
@@ -296,7 +310,7 @@ fn call_inner(method: &str, params: &Value, server: &Server) -> Result<Answer, R
                 .enumerate()
                 .map(|(i, a)| {
                     bmk_ops::migrate::answer(a.as_bytes()).map_err(|e| {
-                        RpcError::from(bmk_ops::fail(bmk_ops::EXIT_INPUT, format!("answer {} refused: {e}", i + 1)))
+                        RpcError::from(bmk_ops::fail(bmk_ops::EXIT_INPUT, format!("answer {i} refused: {e}")))
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -332,6 +346,38 @@ fn call_inner(method: &str, params: &Value, server: &Server) -> Result<Answer, R
                 "deposits_on_migrated_scripts": v.deposits_on_migrated_scripts,
             })))
         }
+        "custody_policy" => {
+            let p = Params::new(params, &["policy", "approvals"])?;
+            let policy = bmk_custody::policy::parse(p.text("policy")?.as_bytes())
+                .map_err(|e| RpcError::from(bmk_ops::fail(bmk_ops::EXIT_INPUT, e)))?;
+            let approvals = match p.opt_text("approvals")? {
+                Some(t) => bmk_custody::approval::parse_file(t)
+                    .map_err(|e| RpcError::from(bmk_ops::fail(bmk_ops::EXIT_INPUT, e)))?,
+                None => Vec::new(),
+            };
+            let q = bmk_custody::approval::quorum(
+                &bmk_custody::approval::Subject::Policy(policy.digest),
+                &approvals,
+                &policy.approvers,
+                policy.policy_quorum,
+            );
+            let l = &policy.limits;
+            Ok(answer(json!({
+                "digest": policy.digest.to_lower_hex_string(),
+                "network": policy.network.to_string(),
+                "limits": {
+                    "max_sats_per_tx": l.max_sats_per_tx,
+                    "max_sats_per_batch": l.max_sats_per_batch,
+                    "max_feerate_sat_vb": l.max_feerate_sat_vb,
+                    "max_fee_sats_per_tx": l.max_fee_sats_per_tx,
+                    "windows_utc": l.windows.iter().map(bmk_custody::policy::window_text).collect::<Vec<_>>(),
+                },
+                "allowed_destinations": policy.allowed_destinations,
+                "approvers": policy.approvers.iter().map(|a| json!({ "name": a.name, "key": a.key.serialize().to_lower_hex_string() })).collect::<Vec<_>>(),
+                "policy_quorum": { "met": q.met(), "approved_by": q.approved_by, "needed": q.needed, "invalid": q.invalid, "unknown_keys": q.unknown_keys },
+                "plan_quorum_needed": policy.plan_quorum,
+            })))
+        }
         "custody_check" => {
             let p = Params::new(params, &["policy", "approvals", "plan", "at"])?;
             let plan = json_param(p.text("plan")?, "plan", bmk_ops::EXIT_INPUT)?;
@@ -358,9 +404,16 @@ fn call_inner(method: &str, params: &Value, server: &Server) -> Result<Answer, R
                 .as_deref()
                 .ok_or_else(|| invalid("this server keeps no log (started without --log)"))?;
             let r = bmk_custody::log::verify(text, &policy.approvers);
+            // The entries as the log holds them, for a person to read; the chain is what `ok` says.
+            let events: Vec<Value> = text
+                .lines()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .map(|v| json!({ "seq": v["seq"], "time": v["time"], "event": v["event"] }))
+                .collect();
             Ok(answer(json!({
                 "ok": r.ok(),
                 "entries": r.entries,
+                "events": events,
                 "head": r.head.to_lower_hex_string(),
                 "checkpoints": r.checkpoints.iter().map(|(s, n)| json!({ "entry": s, "approver": n })).collect::<Vec<_>>(),
                 "policies": r.policies.iter().map(|(s, d)| json!({ "from_entry": s, "digest": d })).collect::<Vec<_>>(),
@@ -403,16 +456,43 @@ fn call_inner(method: &str, params: &Value, server: &Server) -> Result<Answer, R
     }
 }
 
+/// The lines to append to the audit log whose text is `log_text`, for the events of a call, at the
+/// Unix time `now`: each chained to the one before it. The server and the desktop application
+/// append them as they are, and return nothing to the caller when they cannot, as `bmk` does.
+pub fn log_lines(log_text: &str, now: u64, events: &LogEvents) -> Result<Vec<String>, String> {
+    let Some((policy, events)) = events else { return Ok(Vec::new()) };
+    if !log_text.is_empty() && !log_text.ends_with('\n') {
+        return Err("the log's last line is not complete: the log was cut or edited".to_string());
+    }
+    let mut text = log_text.to_string();
+    let mut lines = Vec::new();
+    for event in events {
+        let line = bmk_custody::log::next_line(&text, now, &policy.digest, event)?;
+        text.push_str(&line);
+        text.push('\n');
+        lines.push(line);
+    }
+    Ok(lines)
+}
+
+/// The error a call answers when its events could not be appended to the audit log.
+pub fn log_failure(message: &str) -> RpcError {
+    RpcError {
+        code: -32000 - i64::from(bmk_ops::EXIT_OUTPUT),
+        message: format!("the audit log could not be written: nothing returned: {message}"),
+    }
+}
+
 fn bmk_transport_base64(bytes: &[u8]) -> String {
     bitcoin::base64::Engine::encode(&bitcoin::base64::engine::general_purpose::STANDARD, bytes)
 }
 
-/// Answers a JSON-RPC 2.0 request body; returns the response and, when the call asks for it, the
-/// log event to append.
-pub fn handle(body: &[u8], server: &Server) -> (Value, LogEvents) {
+/// Answers a JSON-RPC 2.0 request body: the envelope read here, the call made by `answer`
+/// ([`local::call`] in the server).
+pub fn handle(body: &[u8], answer: impl FnOnce(&str, &Value) -> Result<Value, RpcError>) -> Value {
     let error = |id: Value, e: RpcError| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": e.code, "message": e.message } });
     let Ok(req) = serde_json::from_slice::<Value>(body) else {
-        return (error(Value::Null, RpcError { code: PARSE_ERROR, message: "not JSON".to_string() }), None);
+        return error(Value::Null, RpcError { code: PARSE_ERROR, message: "not JSON".to_string() });
     };
     let id = req.get("id").cloned().unwrap_or(Value::Null);
     let method = match (req.get("jsonrpc").and_then(Value::as_str), req.get("method").and_then(Value::as_str)) {
@@ -422,13 +502,12 @@ pub fn handle(body: &[u8], server: &Server) -> (Value, LogEvents) {
                 code: INVALID_REQUEST,
                 message: "a JSON-RPC 2.0 request has jsonrpc \"2.0\" and a method".to_string(),
             };
-            return (error(id, e), None);
+            return error(id, e);
         }
     };
     let params = req.get("params").cloned().unwrap_or(Value::Null);
-    let a = call(method, &params, server);
-    match a.result {
-        Ok(result) => (json!({ "jsonrpc": "2.0", "id": id, "result": result }), a.log_event),
-        Err(e) => (error(id, e), a.log_event),
+    match answer(method, &params) {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err(e) => error(id, e),
     }
 }

@@ -12,22 +12,25 @@
 //! `listening on <address>` on the standard output.
 //!
 //! Read-only unless `--log` is given: the server then appends the custodian's events to that
-//! audit log, and only to it. It connects nowhere and runs no program. Methods and parameters:
-//! `schema/bmk-api-1.json`. Exit codes: 2 usage, 3 the cookie could not be made, 5 the address or
-//! the socket could not be bound.
+//! audit log, and only to it; a call whose events cannot be appended returns nothing (error
+//! -32005), as `bmk` writes nothing then. It connects nowhere and runs no program. Methods and
+//! parameters: `schema/bmk-api-1.json`. Exit codes: 2 usage, 3 the cookie could not be made, 5 the
+//! address or the socket could not be bound, or the log cannot be read.
 
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use bitcoin::base64::engine::general_purpose::STANDARD;
 use bitcoin::base64::Engine as _;
 use bitcoin::hex::DisplayHex as _;
-use bmk_api::{handle, Server};
+
+use bmk_api::handle;
 
 /// The largest request body: a facts file of 256 MiB as JSON text, and the rest of the call.
 const MAX_BODY: usize = 300 << 20;
@@ -158,27 +161,7 @@ fn serve<S: Read + Write>(stream: &mut S, credential: &str, log: Option<&str>) {
     if headers.get("authorization").map(String::as_str) != Some(expected.as_str()) {
         return respond(stream, 401, "Unauthorized", b"");
     }
-    let log_text = log.map(|p| std::fs::read_to_string(p).unwrap_or_default());
-    let server = Server { writes_log: log.is_some(), log_text, now: now() };
-    let (response, events) = handle(&body, &server);
-    if let (Some(path), Some((policy, events))) = (log, events) {
-        let mut text = std::fs::read_to_string(path).unwrap_or_default();
-        for event in events {
-            if let Ok(line) = bmk_custody::log::next_line(&text, now(), &policy.digest, &event) {
-                let appended = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)
-                    .and_then(|mut f| writeln!(f, "{line}"));
-                if appended.is_err() {
-                    eprintln!("error: cannot append to the log");
-                    break;
-                }
-                text.push_str(&line);
-                text.push('\n');
-            }
-        }
-    }
+    let response = handle(&body, |method, params| bmk_api::local::call(method, params, log.map(Path::new), now()));
     respond(stream, 200, "OK", response.to_string().as_bytes());
 }
 
@@ -186,6 +169,10 @@ fn run(argv: &[String]) -> Result<(), Failure> {
     let a = args(argv)?;
     let cookie_path = a.get("cookie-file").ok_or_else(|| Failure(2, "--cookie-file is required".into()))?;
     let log = a.get("log").map(String::as_str);
+    if let Some(path) = log {
+        // The log is read at every call that needs it: a path that cannot be read is refused now.
+        bmk_api::local::read_log(Path::new(path)).map_err(|e| Failure(5, format!("{e}: {path}")))?;
+    }
     match (a.get("listen"), a.get("socket")) {
         (Some(addr), None) => {
             let sock: SocketAddr = addr

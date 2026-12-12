@@ -1,0 +1,37 @@
+[package]
+name = "bmk-desktop"
+description = "The custodian's window of the migration kit (lot M4d): the window of desktop/ui, the kit's local API in the same process, the audit log the custodian chooses. Holds no key and connects nowhere."
+version = "0.1.0-dev"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+authors = ["The btc-migration-kit contributors"]
+publish = false
+
+# A workspace of its own: Tauri brings an async runtime and a web view the kit's workspace refuses
+# (crates/bmk-cli/tests/no_network.rs, deny.toml). The kit's crates come in by path, unchanged.
+[workspace]
+# Versions chosen for the kit's compiler (rust-version above), as the kit's own lock is.
+resolver = "3"
+
+[lib]
+name = "bmk_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bmk-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde_json = "1"
+bmk-api = { path = "../../crates/bmk-api" }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+bmk-custody = { path = "../../crates/bmk-custody" }
+bitcoin = { version = "0.32.11", default-features = false, features = ["std"] }

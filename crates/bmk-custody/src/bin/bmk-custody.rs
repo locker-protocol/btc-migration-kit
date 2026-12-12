@@ -180,13 +180,7 @@ fn run(argv: &[String]) -> Result<(), Failure> {
                 );
             }
             if let Some(path) = a.get("log") {
-                let event = json!({
-                    "kind": "plan-checked",
-                    "plan": e.plan_digest,
-                    "ok": e.ok(),
-                    "approved_by": e.plan_quorum.approved_by,
-                    "failed": e.checks.iter().filter(|c| !c.ok).map(|c| c.name).collect::<Vec<_>>(),
-                });
+                let event = engine::checked_event(&e, "check");
                 let line = log::next_line(&log_text(path)?, now(), &p.digest, &event).map_err(input)?;
                 append(path, &line)?;
             }

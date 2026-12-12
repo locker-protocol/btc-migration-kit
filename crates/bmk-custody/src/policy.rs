@@ -146,6 +146,27 @@ pub fn parse_window(text: &str) -> Result<Window, String> {
     Ok(Window { days, start, end })
 }
 
+/// A window as text, the form [`parse_window`] reads: runs of days as ranges (`Mon-Fri`), others
+/// listed (`Mon,Wed`), then the hours.
+pub fn window_text(w: &Window) -> String {
+    let mut parts = Vec::new();
+    let mut d = 0;
+    while d < 7 {
+        if !w.days[d] {
+            d += 1;
+            continue;
+        }
+        let start = d;
+        while d + 1 < 7 && w.days[d + 1] {
+            d += 1;
+        }
+        parts.push(if d > start { format!("{}-{}", DAYS[start], DAYS[d]) } else { DAYS[start].to_string() });
+        d += 1;
+    }
+    let hm = |m: u16| format!("{:02}:{:02}", m / 60, m % 60);
+    format!("{} {}-{}", parts.join(","), hm(w.start), hm(w.end))
+}
+
 /// Whether the Unix time `t` falls in `w`.
 pub fn in_window(w: &Window, t: u64) -> bool {
     let day = ((t / 86_400 + 3) % 7) as usize; // 1970-01-01 was a Thursday: Monday is 0

@@ -5,3 +5,5 @@
 /fuzz/coverage
 __pycache__/
 /web/dist
+/desktop/src-tauri/target
+/desktop/src-tauri/gen

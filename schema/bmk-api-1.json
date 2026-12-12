@@ -3,7 +3,7 @@
   "info": {
     "title": "btc-migration-kit local API",
     "version": "1",
-    "description": "JSON-RPC 2.0 over HTTP/1.1 POST to / on a loopback address or a Unix socket (bmk-api), with HTTP basic authentication by the cookie file the server writes (__cookie__:<64 hex>). The methods are the command line's, on the texts it would read from its files. A refusal of the kit has the code -32000 minus bmk's exit code (input refused -32003, facts refused -32004, a check before or after the broadcast -32007); the standard codes otherwise (-32700, -32600, -32601, -32602). Read-only unless the server was started with --log."
+    "description": "JSON-RPC 2.0 over HTTP/1.1 POST to / on a loopback address or a Unix socket (bmk-api), with HTTP basic authentication by the cookie file the server writes (__cookie__:<64 hex>). The methods are the command line's, on the texts it would read from its files. A refusal of the kit has the code -32000 minus bmk's exit code (input refused -32003, facts refused -32004, the audit log not written -32005, a check before or after the broadcast -32007); the standard codes otherwise (-32700, -32600, -32601, -32602). Read-only unless the server was started with --log."
   },
   "methods": [
     {
@@ -472,6 +472,58 @@
       "paramStructure": "by-name"
     },
     {
+      "name": "custody_policy",
+      "summary": "A custodian's policy read and checked: its digest, network, limits, hours, allowed destinations and approvers, and whether the approvals given meet its own quorum.",
+      "params": [
+        {
+          "name": "policy",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The policy file's exact text."
+        },
+        {
+          "name": "approvals",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The approvals file's text."
+        }
+      ],
+      "result": {
+        "name": "policy",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "digest": {
+              "type": "string"
+            },
+            "network": {
+              "type": "string"
+            },
+            "limits": {
+              "type": "object"
+            },
+            "allowed_destinations": {
+              "type": "array"
+            },
+            "approvers": {
+              "type": "array"
+            },
+            "policy_quorum": {
+              "type": "object"
+            },
+            "plan_quorum_needed": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "paramStructure": "by-name"
+    },
+    {
       "name": "custody_check",
       "summary": "bmk-custody check: a plan held to a custodian's policy with the approvals given; logged when the server keeps a log.",
       "params": [
@@ -558,6 +610,24 @@
             "entries": {
               "type": "integer",
               "minimum": 0
+            },
+            "events": {
+              "type": "array",
+              "description": "Each line's seq, time (Unix) and event, in the log's order.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer"
+                  },
+                  "time": {
+                    "type": "integer"
+                  },
+                  "event": {
+                    "type": "object"
+                  }
+                }
+              }
             },
             "head": {
               "type": "string"
